@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Input Suara</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: Arial, Helvetica, sans-serif;
+    text-align: center;
+    padding: 40px 20px;
+    background: #0f172a;
+    color: #fff;
+    margin: 0;
+  }
+  .mic-circle {
+    width: 80px; height: 80px; border-radius: 50%;
+    background: #dc2626;
+    margin: 0 auto 24px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 32px;
+    animation: pulse 1.5s infinite;
+  }
+  .mic-circle.idle { background: #334155; animation: none; }
+  @keyframes pulse {
+    0%   { box-shadow: 0 0 0 0 rgba(220,38,38,.5); }
+    70%  { box-shadow: 0 0 0 20px rgba(220,38,38,0); }
+    100% { box-shadow: 0 0 0 0 rgba(220,38,38,0); }
+  }
+  #status { font-size: 16px; margin-bottom: 20px; min-height: 44px; }
+  button {
+    padding: 10px 22px; border: none; border-radius: 6px;
+    background: #334155; color: #fff; font-size: 14px;
+    cursor: pointer; margin: 4px;
+  }
+  button:hover { background: #475569; }
+  #transcriptPreview { font-size: 14px; color: #94a3b8; margin-top: 10px; font-style: italic; }
+</style>
+</head>
+<body>
+  <div class="mic-circle" id="micCircle">🎤</div>
+  <div id="status">Menyiapkan mikrofon...</div>
+  <div id="transcriptPreview"></div>
+  <div id="actions"></div>
+
+<script>
+  var statusEl = document.getElementById('status');
+  var micCircle = document.getElementById('micCircle');
+  var previewEl = document.getElementById('transcriptPreview');
+  var actionsEl = document.getElementById('actions');
+
+  var SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  function showRetryButton() {
+    micCircle.classList.add('idle');
+    actionsEl.innerHTML = '';
+    var retryBtn = document.createElement('button');
+    retryBtn.innerText = 'Coba Lagi';
+    retryBtn.onclick = function () { location.reload(); };
+    var closeBtn = document.createElement('button');
+    closeBtn.innerText = 'Tutup';
+    closeBtn.onclick = function () { window.close(); };
+    actionsEl.appendChild(retryBtn);
+    actionsEl.appendChild(closeBtn);
+  }
+
+  if (!SpeechRecognitionAPI) {
+    statusEl.innerText = 'Browser ini tidak mendukung input suara. Gunakan Google Chrome.';
+    showRetryButton();
+  } else {
+    var recognition = new SpeechRecognitionAPI();
+    recognition.lang = 'id-ID';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = function () {
+      statusEl.innerText = 'Silakan bersuara...';
+    };
+
+    recognition.onresult = function (evt) {
+      var transcript = evt.results[0][0].transcript;
+      statusEl.innerText = 'Berhasil ditangkap:';
+      previewEl.innerText = '"' + transcript + '"';
+      micCircle.classList.add('idle');
+
+      if (window.opener) {
+        window.opener.postMessage({ type: 'VOICE_INPUT_RESULT', transcript: transcript }, '*');
+      }
+      setTimeout(function () { window.close(); }, 900);
+    };
+
+    recognition.onerror = function (evt) {
+      var pesan = 'Gagal menangkap suara (' + evt.error + ').';
+      if (evt.error === 'not-allowed' || evt.error === 'permission-denied') {
+        pesan = 'Akses mikrofon ditolak pada jendela ini. Pastikan izin mikrofon diberikan untuk situs ini.';
+      } else if (evt.error === 'no-speech') {
+        pesan = 'Tidak ada suara terdeteksi.';
+      }
+      statusEl.innerText = pesan;
+      showRetryButton();
+    };
+
+    recognition.onend = function () {
+      if (statusEl.innerText === 'Silakan bersuara...') {
+        statusEl.innerText = 'Tidak ada suara terdeteksi.';
+        showRetryButton();
+      }
+    };
+
+    try {
+      recognition.start();
+    } catch (e) {
+      statusEl.innerText = 'Tidak dapat memulai perekaman: ' + e.message;
+      showRetryButton();
+    }
+  }
+</script>
+</body>
+</html>
