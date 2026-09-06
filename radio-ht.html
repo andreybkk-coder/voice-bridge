@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radio HT - Karantina Kesehatan</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --accent: #22c55e;
+    --accent-dark: #16a34a;
+    --danger: #ef4444;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .card {
+    background: var(--panel);
+    border-radius: 16px;
+    padding: 24px;
+    width: 100%;
+    max-width: 420px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+  }
+  h1 {
+    font-size: 1.15rem;
+    text-align: center;
+    margin: 0 0 4px;
+  }
+  .subtitle {
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.8rem;
+    margin-bottom: 20px;
+  }
+  label {
+    display: block;
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin-bottom: 4px;
+    margin-top: 12px;
+  }
+  input[type=text] {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid #334155;
+    background: #0f172a;
+    color: var(--text);
+    font-size: 0.95rem;
+  }
+  .btn {
+    width: 100%;
+    padding: 12px;
+    border-radius: 10px;
+    border: none;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    margin-top: 16px;
+  }
+  .btn-primary { background: var(--accent); color: #04220f; }
+  .btn-danger { background: var(--danger); color: #fff; }
+  .status {
+    text-align: center;
+    font-size: 0.85rem;
+    color: var(--muted);
+    margin-top: 10px;
+    min-height: 20px;
+  }
+  .peserta-list {
+    margin-top: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .peserta-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #0f172a;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+  }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+  }
+  .ptt-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-top: 24px;
+  }
+  .ptt-btn {
+    width: 140px;
+    height: 140px;
+    border-radius: 50%;
+    border: 4px solid #334155;
+    background: #334155;
+    color: #fff;
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    user-select: none;
+    touch-action: none;
+    transition: background 0.15s, border-color 0.15s, transform 0.1s;
+  }
+  .ptt-btn.aktif {
+    background: var(--accent);
+    border-color: var(--accent-dark);
+    transform: scale(1.05);
+  }
+  .ptt-hint {
+    color: var(--muted);
+    font-size: 0.75rem;
+    margin-top: 10px;
+    text-align: center;
+  }
+  .hidden { display: none !important; }
+  .footer-note {
+    margin-top: 18px;
+    font-size: 0.7rem;
+    color: #64748b;
+    text-align: center;
+    line-height: 1.4;
+  }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <h1>📻 Radio HT</h1>
+  <div class="subtitle">Sistem Pengawasan Karantina Kesehatan Kapal</div>
+
+  <div id="formGabung">
+    <label>URL Web App (Apps Script)</label>
+    <input type="text" id="inputAppsScriptUrl" placeholder="https://script.google.com/macros/s/xxxx/exec">
+
+    <label>Nama Saluran/Channel</label>
+    <input type="text" id="inputChannel" placeholder="Cth: Wilker-Tahuna" value="Wilker-Tahuna">
+
+    <label>Nama Anda</label>
+    <input type="text" id="inputNama" placeholder="Cth: Budi - Petugas Dermaga">
+
+    <button class="btn btn-primary" onclick="gabungChannel()">Gabung ke Channel</button>
+    <div class="status" id="statusGabung"></div>
+
+    <div class="footer-note">
+      Suara mengalir langsung antar perangkat (peer-to-peer) setelah tersambung.
+      Paling stabil pada jaringan WiFi yang sama. Disarankan maksimal 6 orang aktif bersamaan.
+    </div>
+  </div>
+
+  <div id="panelRadio" class="hidden">
+    <div class="status" id="statusRadio">Menghubungkan...</div>
+
+    <div class="peserta-list" id="daftarPeserta"></div>
+
+    <div class="ptt-wrap">
+      <button class="ptt-btn" id="tombolPTT">TAHAN<br>UNTUK<br>BICARA</button>
+      <div class="ptt-hint">Tahan tombol untuk bicara, lepas untuk mendengarkan (seperti HT)</div>
+    </div>
+
+    <button class="btn btn-danger" onclick="keluarChannel()">Keluar dari Channel</button>
+  </div>
+</div>
+
+<script>
+  var APPS_SCRIPT_URL = '';
+  var CHANNEL = '';
+  var NAMA_SAYA = '';
+  var MY_ID = 'p-' + Math.random().toString(36).substr(2, 9) + Date.now().toString(36);
+
+  var localStream = null;
+  var peers = {};        // { peerId: { pc, audioEl } }
+  var peersKnown = {};    // { peerId: { nama, lastSeen } }
+  var pendingIce = {};    // { peerId: [candidate, ...] } sebelum pc dibuat
+  var lastSeenTimestamp = 0;
+  var pollTimer = null;
+  var heartbeatTimer = null;
+  var cleanupTimer = null;
+
+  var ICE_SERVERS = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' }
+  ];
+
+  window.addEventListener('load', function () {
+    var simpanan = localStorage.getItem('radioHtConfig');
+    if (simpanan) {
+      try {
+        var cfg = JSON.parse(simpanan);
+        document.getElementById('inputAppsScriptUrl').value = cfg.url || '';
+        document.getElementById('inputChannel').value = cfg.channel || 'Wilker-Tahuna';
+        document.getElementById('inputNama').value = cfg.nama || '';
+      } catch (e) {}
+    }
+  });
+
+  function setStatusGabung(teks) {
+    document.getElementById('statusGabung').innerText = teks;
+  }
+
+  function setStatusRadio(teks) {
+    document.getElementById('statusRadio').innerText = teks;
+  }
+
+  async function gabungChannel() {
+    APPS_SCRIPT_URL = document.getElementById('inputAppsScriptUrl').value.trim();
+    CHANNEL = document.getElementById('inputChannel').value.trim();
+    NAMA_SAYA = document.getElementById('inputNama').value.trim();
+
+    if (!APPS_SCRIPT_URL || !CHANNEL || !NAMA_SAYA) {
+      setStatusGabung('Mohon lengkapi semua kolom di atas.');
+      return;
+    }
+
+    localStorage.setItem('radioHtConfig', JSON.stringify({ url: APPS_SCRIPT_URL, channel: CHANNEL, nama: NAMA_SAYA }));
+
+    setStatusGabung('Meminta izin mikrofon...');
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    } catch (e) {
+      setStatusGabung('Gagal mengakses mikrofon: ' + e.message);
+      return;
+    }
+
+    // Nonaktifkan track secara default (baru aktif saat tombol PTT ditahan)
+    localStream.getAudioTracks().forEach(function (t) { t.enabled = false; });
+
+    document.getElementById('formGabung').classList.add('hidden');
+    document.getElementById('panelRadio').classList.remove('hidden');
+    setStatusRadio('Tersambung ke channel "' + CHANNEL + '"...');
+
+    lastSeenTimestamp = Date.now() - 5000;
+    mulaiPolling();
+    mulaiHeartbeat();
+    mulaiCleanup();
+    pasangTombolPTT();
+  }
+
+  function kirimSinyal(tipe, untukID, payload) {
+    var body = { action: 'kirimSinyal', channel: CHANNEL, dariID: MY_ID, untukID: untukID, tipe: tipe, payload: payload || {} };
+    fetch(APPS_SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(body)
+    }).catch(function () {});
+  }
+
+  function mulaiHeartbeat() {
+    kirimSinyal('presence', 'ALL', { nama: NAMA_SAYA });
+    heartbeatTimer = setInterval(function () {
+      kirimSinyal('presence', 'ALL', { nama: NAMA_SAYA });
+    }, 4000);
+  }
+
+  function mulaiPolling() {
+    pollTimer = setInterval(pollingSinyal, 1500);
+    pollingSinyal();
+  }
+
+  async function pollingSinyal() {
+    try {
+      var url = APPS_SCRIPT_URL + '?action=ambilSinyal&channel=' + encodeURIComponent(CHANNEL) +
+        '&untukID=' + encodeURIComponent(MY_ID) + '&sejak=' + lastSeenTimestamp;
+      var res = await fetch(url);
+      var data = await res.json();
+      if (!data.success) return;
+
+      lastSeenTimestamp = data.waktuServer;
+      data.sinyal.forEach(prosesSinyalMasuk);
+    } catch (e) {
+      // abaikan kegagalan sesekali, akan dicoba lagi di polling berikutnya
+    }
+  }
+
+  function prosesSinyalMasuk(sig) {
+    if (sig.tipe === 'presence') {
+      var baru = !peersKnown[sig.dariID];
+      peersKnown[sig.dariID] = { nama: sig.payload.nama, lastSeen: Date.now() };
+      if (baru && sig.dariID !== MY_ID) {
+        renderDaftarPeserta();
+        // Aturan sederhana untuk hindari dua sisi sama-sama membuat offer
+        if (MY_ID < sig.dariID) {
+          buatOfferKe(sig.dariID);
+        }
+      } else {
+        renderDaftarPeserta();
+      }
+    } else if (sig.tipe === 'offer') {
+      tanganiOffer(sig.dariID, sig.payload);
+    } else if (sig.tipe === 'answer') {
+      tanganiAnswer(sig.dariID, sig.payload);
+    } else if (sig.tipe === 'ice') {
+      tanganiIce(sig.dariID, sig.payload);
+    } else if (sig.tipe === 'leave') {
+      hapusPeer(sig.dariID);
+    }
+  }
+
+  function mulaiCleanup() {
+    cleanupTimer = setInterval(function () {
+      var sekarang = Date.now();
+      Object.keys(peersKnown).forEach(function (id) {
+        if (sekarang - peersKnown[id].lastSeen > 15000) {
+          hapusPeer(id);
+        }
+      });
+    }, 5000);
+  }
+
+  function buatPeerConnection(peerId) {
+    var pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    localStream.getTracks().forEach(function (track) { pc.addTrack(track, localStream); });
+
+    pc.onicecandidate = function (e) {
+      if (e.candidate) kirimSinyal('ice', peerId, e.candidate);
+    };
+    pc.ontrack = function (e) {
+      pasangAudioRemote(peerId, e.streams[0]);
+    };
+
+    peers[peerId] = { pc: pc, audioEl: null };
+
+    if (pendingIce[peerId]) {
+      pendingIce[peerId].forEach(function (c) { pc.addIceCandidate(new RTCIceCandidate(c)).catch(function(){}); });
+      delete pendingIce[peerId];
+    }
+
+    return pc;
+  }
+
+  async function buatOfferKe(peerId) {
+    if (peers[peerId]) return;
+    var pc = buatPeerConnection(peerId);
+    var offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    kirimSinyal('offer', peerId, offer);
+  }
+
+  async function tanganiOffer(peerId, offerPayload) {
+    var pc = peers[peerId] ? peers[peerId].pc : buatPeerConnection(peerId);
+    await pc.setRemoteDescription(new RTCSessionDescription(offerPayload));
+    var answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    kirimSinyal('answer', peerId, answer);
+  }
+
+  async function tanganiAnswer(peerId, answerPayload) {
+    if (!peers[peerId]) return;
+    await peers[peerId].pc.setRemoteDescription(new RTCSessionDescription(answerPayload));
+  }
+
+  function tanganiIce(peerId, candidatePayload) {
+    if (peers[peerId]) {
+      peers[peerId].pc.addIceCandidate(new RTCIceCandidate(candidatePayload)).catch(function(){});
+    } else {
+      if (!pendingIce[peerId]) pendingIce[peerId] = [];
+      pendingIce[peerId].push(candidatePayload);
+    }
+  }
+
+  function pasangAudioRemote(peerId, stream) {
+    if (!peers[peerId]) return;
+    if (peers[peerId].audioEl) return;
+    var audioEl = document.createElement('audio');
+    audioEl.autoplay = true;
+    audioEl.srcObject = stream;
+    document.body.appendChild(audioEl);
+    peers[peerId].audioEl = audioEl;
+    setStatusRadio('Tersambung. Siap digunakan.');
+  }
+
+  function hapusPeer(peerId) {
+    if (peers[peerId]) {
+      try { peers[peerId].pc.close(); } catch (e) {}
+      if (peers[peerId].audioEl) peers[peerId].audioEl.remove();
+      delete peers[peerId];
+    }
+    delete peersKnown[peerId];
+    delete pendingIce[peerId];
+    renderDaftarPeserta();
+  }
+
+  function renderDaftarPeserta() {
+    var wrap = document.getElementById('daftarPeserta');
+    var idList = Object.keys(peersKnown);
+    if (idList.length === 0) {
+      wrap.innerHTML = '<div class="peserta-item"><span class="dot" style="background:#64748b;"></span> Menunggu peserta lain bergabung...</div>';
+      return;
+    }
+    wrap.innerHTML = idList.map(function (id) {
+      var tersambung = !!peers[id] && !!peers[id].audioEl;
+      return '<div class="peserta-item"><span class="dot" style="background:' + (tersambung ? '#22c55e' : '#eab308') + ';"></span> ' +
+        (peersKnown[id].nama || 'Tanpa nama') + (tersambung ? '' : ' (menghubungkan...)') + '</div>';
+    }).join('');
+  }
+
+  function pasangTombolPTT() {
+    var btn = document.getElementById('tombolPTT');
+
+    function mulaiBicara(ev) {
+      ev.preventDefault();
+      if (!localStream) return;
+      localStream.getAudioTracks().forEach(function (t) { t.enabled = true; });
+      btn.classList.add('aktif');
+      btn.innerText = 'BICARA...';
+    }
+    function berhentiBicara(ev) {
+      if (ev) ev.preventDefault();
+      if (!localStream) return;
+      localStream.getAudioTracks().forEach(function (t) { t.enabled = false; });
+      btn.classList.remove('aktif');
+      btn.innerHTML = 'TAHAN<br>UNTUK<br>BICARA';
+    }
+
+    btn.addEventListener('mousedown', mulaiBicara);
+    btn.addEventListener('touchstart', mulaiBicara, { passive: false });
+    btn.addEventListener('mouseup', berhentiBicara);
+    btn.addEventListener('mouseleave', berhentiBicara);
+    btn.addEventListener('touchend', berhentiBicara);
+    btn.addEventListener('touchcancel', berhentiBicara);
+  }
+
+  function keluarChannel() {
+    kirimSinyal('leave', 'ALL', {});
+
+    if (pollTimer) clearInterval(pollTimer);
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
+    if (cleanupTimer) clearInterval(cleanupTimer);
+
+    Object.keys(peers).forEach(hapusPeer);
+
+    if (localStream) {
+      localStream.getTracks().forEach(function (t) { t.stop(); });
+      localStream = null;
+    }
+
+    document.getElementById('panelRadio').classList.add('hidden');
+    document.getElementById('formGabung').classList.remove('hidden');
+    setStatusGabung('Anda telah keluar dari channel.');
+  }
+
+  window.addEventListener('beforeunload', function () {
+    if (APPS_SCRIPT_URL && CHANNEL) {
+      try {
+        navigator.sendBeacon(APPS_SCRIPT_URL, JSON.stringify({
+          action: 'kirimSinyal', channel: CHANNEL, dariID: MY_ID, untukID: 'ALL', tipe: 'leave', payload: {}
+        }));
+      } catch (e) {}
+    }
+  });
+</script>
+</body>
+</html>
