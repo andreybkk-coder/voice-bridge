@@ -168,6 +168,7 @@
 
   <div id="panelRadio" class="hidden">
     <div class="status" id="statusRadio">Menghubungkan...</div>
+    <div class="status" id="statusWakeLock" style="font-size:0.7rem;"></div>
 
     <div class="peserta-list" id="daftarPeserta"></div>
 
@@ -194,6 +195,8 @@
   var pollTimer = null;
   var heartbeatTimer = null;
   var cleanupTimer = null;
+  var wakeLockSentinel = null;
+  var sedangBergabung = false;
 
   var ICE_SERVERS = [
     { urls: 'stun:stun.l.google.com:19302' },
@@ -248,11 +251,43 @@
     setStatusRadio('Tersambung ke channel "' + CHANNEL + '"...');
 
     lastSeenTimestamp = Date.now() - 5000;
+    sedangBergabung = true;
     mulaiPolling();
     mulaiHeartbeat();
     mulaiCleanup();
     pasangTombolPTT();
+    mintaWakeLock();
   }
+
+  async function mintaWakeLock() {
+    if (!('wakeLock' in navigator)) {
+      document.getElementById('statusWakeLock').innerText = 'Browser ini tidak mendukung "tetap terjaga" — layar bisa mati otomatis.';
+      return;
+    }
+    try {
+      wakeLockSentinel = await navigator.wakeLock.request('screen');
+      document.getElementById('statusWakeLock').innerText = '🔆 Layar akan tetap menyala selama Anda bergabung.';
+      wakeLockSentinel.addEventListener('release', function () {
+        document.getElementById('statusWakeLock').innerText = 'Mode "tetap terjaga" nonaktif (layar bisa mati otomatis).';
+      });
+    } catch (e) {
+      document.getElementById('statusWakeLock').innerText = 'Gagal mengaktifkan "tetap terjaga": ' + e.message;
+    }
+  }
+
+  function lepasWakeLock() {
+    if (wakeLockSentinel) {
+      wakeLockSentinel.release().catch(function () {});
+      wakeLockSentinel = null;
+    }
+  }
+
+  // Wake Lock otomatis dilepas browser saat tab disembunyikan; coba minta lagi saat kembali terlihat
+  document.addEventListener('visibilitychange', function () {
+    if (sedangBergabung && document.visibilityState === 'visible' && !wakeLockSentinel) {
+      mintaWakeLock();
+    }
+  });
 
   function kirimSinyal(tipe, untukID, payload) {
     var body = { action: 'kirimSinyal', channel: CHANNEL, dariID: MY_ID, untukID: untukID, tipe: tipe, payload: payload || {} };
@@ -440,6 +475,8 @@
 
   function keluarChannel() {
     kirimSinyal('leave', 'ALL', {});
+    sedangBergabung = false;
+    lepasWakeLock();
 
     if (pollTimer) clearInterval(pollTimer);
     if (heartbeatTimer) clearInterval(heartbeatTimer);
