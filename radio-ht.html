@@ -293,9 +293,45 @@
     var body = { action: 'kirimSinyal', channel: CHANNEL, dariID: MY_ID, untukID: untukID, tipe: tipe, payload: payload || {} };
     fetch(APPS_SCRIPT_URL, {
       method: 'POST',
+      mode: 'no-cors', // kirim tanpa perlu baca balasan -> tidak terhalang CORS
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(body)
     }).catch(function () {});
+  }
+
+  // Ambil sinyal via JSONP (tag <script>), bukan fetch() -> tidak terkena
+  // batasan CORS sama sekali, karena memuat <script> lintas-domain memang
+  // selalu diizinkan browser.
+  var jsonpCounter = 0;
+  function jsonpRequest(url) {
+    return new Promise(function (resolve, reject) {
+      var namaCallback = 'radioHtCb_' + (jsonpCounter++) + '_' + Date.now();
+      var timeoutId;
+
+      function bersihkan() {
+        clearTimeout(timeoutId);
+        delete window[namaCallback];
+        if (scriptEl.parentNode) scriptEl.parentNode.removeChild(scriptEl);
+      }
+
+      window[namaCallback] = function (data) {
+        bersihkan();
+        resolve(data);
+      };
+
+      var scriptEl = document.createElement('script');
+      scriptEl.src = url + (url.indexOf('?') === -1 ? '?' : '&') + 'callback=' + namaCallback;
+      scriptEl.onerror = function () {
+        bersihkan();
+        reject(new Error('Gagal memuat sinyal (JSONP error)'));
+      };
+      timeoutId = setTimeout(function () {
+        bersihkan();
+        reject(new Error('Timeout polling sinyal'));
+      }, 8000);
+
+      document.body.appendChild(scriptEl);
+    });
   }
 
   function mulaiHeartbeat() {
@@ -314,8 +350,7 @@
     try {
       var url = APPS_SCRIPT_URL + '?action=ambilSinyal&channel=' + encodeURIComponent(CHANNEL) +
         '&untukID=' + encodeURIComponent(MY_ID) + '&sejak=' + lastSeenTimestamp;
-      var res = await fetch(url);
-      var data = await res.json();
+      var data = await jsonpRequest(url);
       if (!data.success) return;
 
       lastSeenTimestamp = data.waktuServer;
