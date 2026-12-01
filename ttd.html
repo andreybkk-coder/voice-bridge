@@ -90,7 +90,7 @@
     img.src = dataUrl;
   }
 
-  // extra (opsional): { tanggapan, waktuTtd, kode }
+  // extra (opsional): { tanggapan, waktuTtd, kode, petugas: {nama, nip, ttd, stempel} }
   function buatPdfRekomendasi(cfg, objek, tanggal, items, kapten, sig, extra) {
     extra = extra || {};
     var doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
@@ -184,36 +184,56 @@
       y += 6;
     }
 
-    // PENUTUP: KAPTEN / PERWAKILAN + TANDA TANGAN
-    var tinggiBlok = extra.waktuTtd ? 68 : 58;
-    pastikanRuang(tinggiBlok);
+    // PENUTUP: PETUGAS PEMERIKSA (kiri) + KAPTEN / PERWAKILAN (kanan)
+    var pt = extra.petugas || null;
+    pastikanRuang(extra.waktuTtd ? 78 : 70);
     var xTtd = pageW - m - 70;
+    var xPet = m;
+    function muatGambar(img, fmt, bx, by, bw, bh) {
+      // sisipkan gambar proporsional di dalam kotak bx,by,bw,bh (rata tengah)
+      var r = Math.min(bw / img.w, bh / img.h);
+      var w = img.w * r, h = img.h * r;
+      doc.addImage(img.dataUrl, fmt, bx + (bw - w) / 2, by + (bh - h) / 2, w, h);
+    }
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(11);
+    doc.setTextColor(17, 24, 39);
     doc.text('Kapten / Perwakilan Kapal,', xTtd, y);
-    y += 3;
-    if (sig) {
-      var sw = 60, sh = sw * sig.h / sig.w;
-      doc.addImage(sig.dataUrl, 'PNG', xTtd, y, sw, sh);
-      y += sh + 2;
-    } else {
-      y += 30;
-    }
+    if (pt) doc.text('Petugas Pemeriksa,', xPet, y);
+    var ySig = y + 3;
+    var yNama = ySig + 34;
+
+    if (sig) muatGambar(sig, 'PNG', xTtd, ySig, 62, 30);
+    if (pt && pt.ttd) muatGambar(pt.ttd, 'PNG', xPet + 12, ySig + 1, 56, 28);
+    if (pt && pt.stempel) muatGambar(pt.stempel, 'PNG', xPet - 4, ySig - 3, 36, 36);
+
     doc.setFont('helvetica', 'bold');
     var namaTtd = kapten || '(............................................)';
-    doc.text(namaTtd, xTtd, y);
-    var lebarNama = doc.getTextWidth(namaTtd);
+    doc.text(namaTtd, xTtd, yNama);
     doc.setLineWidth(0.3);
-    doc.line(xTtd, y + 1, xTtd + Math.min(lebarNama, 70), y + 1);
+    doc.line(xTtd, yNama + 1, xTtd + Math.min(doc.getTextWidth(namaTtd), 70), yNama + 1);
     if (extra.waktuTtd) {
-      y += 6;
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8.5);
       doc.setTextColor(90);
-      doc.text('Disetujui secara elektronik: ' + extra.waktuTtd, xTtd, y);
-      if (extra.kode) { y += 4; doc.text('Kode dokumen: ' + extra.kode, xTtd, y); }
+      doc.text('Disetujui secara elektronik: ' + extra.waktuTtd, xTtd, yNama + 6);
+      if (extra.kode) doc.text('Kode dokumen: ' + extra.kode, xTtd, yNama + 10);
       doc.setTextColor(17, 24, 39);
+      doc.setFontSize(11);
     }
+    if (pt) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      var barisNama = doc.splitTextToSize(pt.nama, 80);
+      barisNama.forEach(function (ln, i) {
+        var yy = yNama + i * 5;
+        doc.text(ln, xPet, yy);
+        doc.line(xPet, yy + 1, xPet + Math.min(doc.getTextWidth(ln), 80), yy + 1);
+      });
+      doc.setFont('helvetica', 'normal');
+      doc.text('NIP. ' + pt.nip, xPet, yNama + barisNama.length * 5 + 1);
+    }
+    y = yNama + 12;
 
     // FOOTER nomor halaman
     var total = doc.internal.getNumberOfPages();
@@ -279,6 +299,15 @@
         h += '<div class="fw-semibold small text-muted">Rekomendasi</div>' +
              '<div class="rek">' + esc(it.rekomendasi || '-') + '</div></div>';
       });
+
+      if (paket.petugas) {
+        var pt0 = paket.petugas;
+        h += '<div class="temuan"><div class="fw-semibold small text-muted mb-2">Petugas Pemeriksa</div>' +
+          '<div style="position:relative;height:90px;max-width:260px;">' +
+          (pt0.ttd ? '<img src="' + pt0.ttd.dataUrl + '" alt="" style="position:absolute;left:50px;top:12px;max-width:150px;max-height:66px;">' : '') +
+          (pt0.stempel ? '<img src="' + pt0.stempel.dataUrl + '" alt="" style="position:absolute;left:0;top:0;height:90px;width:auto;opacity:.9;">' : '') +
+          '</div><div class="fw-bold">' + esc(pt0.nama) + '</div><div class="small text-muted">NIP. ' + esc(pt0.nip) + '</div></div>';
+      }
 
       h += '<div id="akhir"></div>';
 
@@ -481,7 +510,7 @@
 
     function unduhPdf(final) {
       try {
-        var extra = final ? { tanggapan: paket.tanggapan, waktuTtd: paket.tglTtd, kode: paket.kode } : {};
+        var extra = final ? { tanggapan: paket.tanggapan, waktuTtd: paket.tglTtd, kode: paket.kode, petugas: paket.petugas } : { petugas: paket.petugas };
         if (final && paket.ttd) {
           ukurGambar(paket.ttd, function (sig) {
             buatPdfRekomendasi(paket.cfg, paket.objek, paket.tanggal, paket.items, paket.nama, sig, extra);
@@ -496,3 +525,4 @@
   </script>
 </body>
 </html>
+
