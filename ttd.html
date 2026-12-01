@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Rekomendasi Hasil Pemeriksaan - BKK Kelas I Manado</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    body { background: #f1f5f9; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    .wrap { max-width: 760px; margin: 0 auto; padding: 14px 14px 60px; }
+    .kop { background: #0f2a5c; color: #fff; border-radius: 12px; padding: 16px 18px; }
+    .kop .t1 { font-weight: 700; font-size: 1.05rem; line-height: 1.3; }
+    .kop .t2 { font-size: .8rem; opacity: .85; margin-top: 4px; }
+    .temuan { background: #fff; border-radius: 12px; padding: 14px; margin-top: 12px; box-shadow: 0 1px 3px rgba(15,23,42,.1); }
+    .temuan img { width: 100%; max-height: 360px; object-fit: contain; background: #f8fafc; border-radius: 8px; border: 1px solid #e2e8f0; }
+    .rek { white-space: pre-wrap; font-size: .98rem; line-height: 1.55; color: #0f172a; }
+    .ttd-box { background: #fff; border-radius: 12px; padding: 16px; margin-top: 16px; box-shadow: 0 1px 3px rgba(15,23,42,.1); }
+    .kunci { background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; border-radius: 12px; padding: 12px 14px; margin-top: 16px; font-size: .92rem; }
+    canvas#pad { width: 100%; height: 170px; border: 1px dashed #94a3b8; border-radius: 8px; background: #fff; touch-action: none; }
+    .bar { position: fixed; left: 0; right: 0; top: 0; height: 4px; background: #e2e8f0; z-index: 10; }
+    .bar > div { height: 100%; width: 0; background: #16a34a; transition: width .2s; }
+  </style>
+</head>
+<body>
+  <div class="bar"><div id="progres"></div></div>
+  <div class="wrap">
+    <div id="muat" class="text-center text-muted py-5"><div class="spinner-border mb-2"></div><div>Memuat dokumen...</div></div>
+    <div id="galat" class="alert alert-warning d-none mt-4"></div>
+    <div id="isi" class="d-none"></div>
+  </div>
+
+  <script>
+    // GANTI dengan URL web app Apps Script Anda (berakhiran /exec)
+    var EXEC_URL = 'https://script.google.com/macros/s/AKfycbxvzrGcS048ExawTl0d29hql4FsC2zjakS-lGVSCjKGfbOoLJpMUmMscO5beeVpcfU/exec';
+
+    var TOKEN = (function () {
+      var m = /[?&]k=([a-f0-9]{64})(?:&|$)/.exec(location.search);
+      return m ? m[1] : '';
+    })();
+
+    // Permintaan baca lewat tag <script> (JSONP): tidak terkena batasan CORS
+    var jsonpSeq = 0;
+    function jsonp(params, ok, gagal) {
+      var nama = '__siarCb' + (++jsonpSeq) + '_' + Date.now();
+      var s = document.createElement('script');
+      var selesai = false;
+      var timer = setTimeout(function () {
+        if (selesai) return;
+        bersih();
+        gagal('Waktu habis. Periksa sinyal internet lalu coba lagi.');
+      }, 45000);
+      function bersih() {
+        selesai = true;
+        clearTimeout(timer);
+        try { delete window[nama]; } catch (e) { window[nama] = undefined; }
+        if (s.parentNode) s.parentNode.removeChild(s);
+      }
+      window[nama] = function (r) { if (selesai) return; bersih(); ok(r); };
+      s.onerror = function () {
+        if (selesai) return;
+        bersih();
+        gagal('Tidak dapat terhubung ke server. Periksa sinyal internet lalu coba lagi.');
+      };
+      var q = Object.keys(params).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]); }).join('&');
+      s.src = EXEC_URL + '?' + q + '&callback=' + nama + '&_=' + Date.now();
+      document.head.appendChild(s);
+    }
+
+      // ==========================================
+  // PEMBUAT PDF REKOMENDASI (dipakai bersama oleh Index.html dan Ttd.html)
+  // Dipakai bersama oleh halaman petugas dan halaman kapten.
+  // ==========================================
+  var RESPON_SUBJUDUL = 'RESPON BKK KELAS I MANADO WILAYAH KERJA PELABUHAN PETTA';
+
+  function formatTanggalIndo(iso) {
+    var bulan = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    var p = String(iso).substring(0, 10).split('-');
+    return parseInt(p[2], 10) + ' ' + bulan[parseInt(p[1], 10) - 1] + ' ' + p[0];
+  }
+
+  // Ukur gambar (dataURL) -> {dataUrl, w, h}; dipakai untuk tanda tangan dari server
+  function ukurGambar(dataUrl, cb) {
+    var img = new Image();
+    img.onload = function () { cb({ dataUrl: dataUrl, w: img.width, h: img.height }); };
+    img.onerror = function () { cb(null); };
+    img.src = dataUrl;
+  }
+
+  // extra (opsional): { tanggapan, waktuTtd, kode }
+  function buatPdfRekomendasi(cfg, objek, tanggal, items, kapten, sig, extra) {
+    extra = extra || {};
+    var doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    var pageW = doc.internal.pageSize.getWidth();
+    var pageH = doc.internal.pageSize.getHeight();
+    var m = 18;
+    var lebar = pageW - m * 2;
+    var y = 20;
+
+    function halamanBaru() { doc.addPage(); y = 20; }
+    function pastikanRuang(tinggi) { if (y + tinggi > pageH - 18) halamanBaru(); }
+
+    // JUDUL
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(13);
+    doc.setTextColor(17, 24, 39);
+    var barisJudul = doc.splitTextToSize(cfg.judulPdf, lebar);
+    doc.text(barisJudul, pageW / 2, y, { align: 'center' });
+    y += barisJudul.length * 6;
+    var barisSub = doc.splitTextToSize(RESPON_SUBJUDUL, lebar);
+    doc.text(barisSub, pageW / 2, y, { align: 'center' });
+    y += barisSub.length * 6 + 1;
+    doc.setDrawColor(17, 24, 39);
+    doc.setLineWidth(0.8);
+    doc.line(m, y, pageW - m, y);
+    y += 8;
+
+    // IDENTITAS
+    doc.setFontSize(11);
+    function baris(label, nilai) {
+      doc.setFont('helvetica', 'bold');
+      doc.text(label, m, y);
+      doc.text(':', m + 46, y);
+      doc.setFont('helvetica', 'normal');
+      var teks = doc.splitTextToSize(nilai, lebar - 50);
+      doc.text(teks, m + 50, y);
+      y += teks.length * 5.5 + 1.5;
+    }
+    baris(cfg.labelObjek, objek);
+    baris('Tanggal Pemeriksaan', formatTanggalIndo(tanggal));
+    y += 4;
+
+    // GAMBAR + REKOMENDASI
+    items.forEach(function (it, i) {
+      pastikanRuang(20);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.text('Temuan ' + (i + 1), m, y);
+      y += 4;
+
+      if (it.foto) {
+        var maxW = lebar, maxH = 85;
+        var rasio = Math.min(maxW / it.foto.w, maxH / it.foto.h);
+        var w = it.foto.w * rasio, h = it.foto.h * rasio;
+        pastikanRuang(h + 6);
+        var x = m + (lebar - w) / 2;
+        doc.addImage(it.foto.dataUrl, 'JPEG', x, y, w, h);
+        doc.setDrawColor(148, 163, 184);
+        doc.setLineWidth(0.3);
+        doc.rect(x, y, w, h);
+        y += h + 5;
+      }
+
+      doc.setFont('helvetica', 'bold');
+      pastikanRuang(10);
+      doc.text('Rekomendasi:', m, y);
+      y += 5.5;
+      doc.setFont('helvetica', 'normal');
+      var teksRek = doc.splitTextToSize((it.rekomendasi || '-').trim() || '-', lebar);
+      teksRek.forEach(function (ln) {
+        pastikanRuang(6);
+        doc.text(ln, m, y);
+        y += 5.2;
+      });
+      y += 6;
+    });
+
+    // TANGGAPAN KAPTEN (bila ada)
+    if (extra.tanggapan) {
+      pastikanRuang(20);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.text('Tanggapan Kapten / Perwakilan Kapal:', m, y);
+      y += 5.5;
+      doc.setFont('helvetica', 'normal');
+      doc.splitTextToSize(extra.tanggapan, lebar).forEach(function (ln) {
+        pastikanRuang(6);
+        doc.text(ln, m, y);
+        y += 5.2;
+      });
+      y += 6;
+    }
+
+    // PENUTUP: KAPTEN / PERWAKILAN + TANDA TANGAN
+    var tinggiBlok = extra.waktuTtd ? 68 : 58;
+    pastikanRuang(tinggiBlok);
+    var xTtd = pageW - m - 70;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(11);
+    doc.text('Kapten / Perwakilan Kapal,', xTtd, y);
+    y += 3;
+    if (sig) {
+      var sw = 60, sh = sw * sig.h / sig.w;
+      doc.addImage(sig.dataUrl, 'PNG', xTtd, y, sw, sh);
+      y += sh + 2;
+    } else {
+      y += 30;
+    }
+    doc.setFont('helvetica', 'bold');
+    var namaTtd = kapten || '(............................................)';
+    doc.text(namaTtd, xTtd, y);
+    var lebarNama = doc.getTextWidth(namaTtd);
+    doc.setLineWidth(0.3);
+    doc.line(xTtd, y + 1, xTtd + Math.min(lebarNama, 70), y + 1);
+    if (extra.waktuTtd) {
+      y += 6;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(90);
+      doc.text('Disetujui secara elektronik: ' + extra.waktuTtd, xTtd, y);
+      if (extra.kode) { y += 4; doc.text('Kode dokumen: ' + extra.kode, xTtd, y); }
+      doc.setTextColor(17, 24, 39);
+    }
+
+    // FOOTER nomor halaman
+    var total = doc.internal.getNumberOfPages();
+    for (var p = 1; p <= total; p++) {
+      doc.setPage(p);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(120);
+      doc.text('Hal. ' + p + '/' + total, pageW - m, pageH - 8, { align: 'right' });
+    }
+
+    var aman = objek.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').substring(0, 40);
+    doc.save(cfg.namaFile + '-' + aman + '-' + tanggal + '.pdf');
+  }
+
+
+    var paket = null;
+    var sudahBaca = false, sampaiBawah = false, dwellSelesai = false, padSiap = false, adaGoresan = false;
+
+    function esc(t) {
+      return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+    function tampilGalat(pesan, bisaUlang) {
+      document.getElementById('muat').classList.add('d-none');
+      var g = document.getElementById('galat');
+      g.innerHTML = esc(pesan) + (bisaUlang ? '<div class="mt-2"><button class="btn btn-sm btn-dark" onclick="location.reload()">Coba lagi</button></div>' : '');
+      g.classList.remove('d-none');
+    }
+
+    if (EXEC_URL.indexOf('GANTI_') !== -1) {
+      tampilGalat('Halaman belum dikonfigurasi (EXEC_URL).');
+    } else if (!TOKEN) {
+      tampilGalat('Tautan tidak valid atau tidak lengkap. Mohon minta petugas mengirim ulang.');
+    } else {
+      jsonp({action: 'rekPublik', k: TOKEN}, function (r) {
+        if (!r || !r.ok) { tampilGalat((r && r.pesan) || 'Dokumen tidak dapat dibuka.'); return; }
+        paket = r;
+        render();
+      }, function (msg) { tampilGalat(msg, true); });
+    }
+
+    function render() {
+      document.getElementById('muat').classList.add('d-none');
+      var h = '';
+      h += '<div class="kop"><div class="t1">' + esc(paket.cfg.judulPdf) + '</div>' +
+           '<div class="t2">RESPON BKK KELAS I MANADO WILAYAH KERJA PELABUHAN PETTA</div></div>';
+      h += '<div class="temuan"><div class="small text-muted">' + esc(paket.cfg.labelObjek) + '</div>' +
+           '<div class="fw-semibold fs-5">' + esc(paket.objek) + '</div>' +
+           '<div class="small text-muted mt-2">Tanggal pemeriksaan</div>' +
+           '<div class="fw-semibold">' + esc(formatTanggalIndo(paket.tanggal)) + '</div></div>';
+
+      if (!paket.sudahTtd) {
+        h += '<div class="alert alert-info mt-3 mb-0 small"><i class="bi bi-info-circle me-1"></i>' +
+             'Mohon baca seluruh rekomendasi di bawah sampai selesai. Kolom tanda tangan akan terbuka setelah Bapak/Ibu menggulir sampai akhir.' +
+             '</div>';
+      }
+
+      paket.items.forEach(function (it, i) {
+        h += '<div class="temuan"><div class="fw-bold mb-2">Temuan ' + (i + 1) + '</div>';
+        if (it.foto) h += '<img src="' + it.foto.dataUrl + '" alt="Temuan ' + (i + 1) + '" class="mb-2">';
+        h += '<div class="fw-semibold small text-muted">Rekomendasi</div>' +
+             '<div class="rek">' + esc(it.rekomendasi || '-') + '</div></div>';
+      });
+
+      h += '<div id="akhir"></div>';
+
+      if (paket.sudahTtd) {
+        h += blokSelesai();
+      } else {
+        h += '<div id="kunci" class="kunci"><i class="bi bi-lock me-1"></i><span id="kunciTeks"></span></div>' +
+             '<div id="ttdArea" class="d-none"></div>' +
+             '<div class="text-center mt-3"><button class="btn btn-outline-secondary btn-sm" onclick="unduhPdf(false)">' +
+             '<i class="bi bi-file-earmark-pdf me-1"></i>Unduh PDF (dibaca nanti / offline)</button></div>';
+      }
+
+      var isi = document.getElementById('isi');
+      isi.innerHTML = h;
+      isi.classList.remove('d-none');
+
+      if (!paket.sudahTtd) mulaiPantau();
+    }
+
+    function blokSelesai() {
+      var h = '<div class="ttd-box"><div class="text-success fw-bold mb-2"><i class="bi bi-check-circle-fill me-1"></i>Dokumen telah ditandatangani</div>';
+      h += '<div class="small text-muted">Penandatangan</div><div class="fw-semibold">' + esc(paket.nama) + '</div>';
+      h += '<div class="small text-muted mt-2">Waktu</div><div>' + esc(paket.tglTtd) + '</div>';
+      if (paket.tanggapan) h += '<div class="small text-muted mt-2">Tanggapan</div><div class="rek">' + esc(paket.tanggapan) + '</div>';
+      if (paket.ttd) h += '<div class="mt-2"><img src="' + paket.ttd + '" style="max-width:220px;border:1px solid #e2e8f0;border-radius:8px;background:#fff;"></div>';
+      h += '<div class="mt-3"><button class="btn btn-success" onclick="unduhPdf(true)"><i class="bi bi-file-earmark-pdf me-1"></i>Unduh PDF</button></div></div>';
+      return h;
+    }
+
+    // --- pemantauan baca: gulir sampai bawah + waktu minimal ---
+    function mulaiPantau() {
+      var menit = Math.min(45, 10 + paket.items.length * 3);
+      var sisa = menit;
+      var teks = document.getElementById('kunciTeks');
+      function perbarui() {
+        var syarat = [];
+        if (!sampaiBawah) syarat.push('gulir sampai bagian paling bawah');
+        if (sisa > 0) syarat.push('tunggu ' + sisa + ' detik');
+        if (syarat.length) {
+          teks.textContent = 'Untuk membuka kolom tanda tangan: ' + syarat.join(' dan ') + '.';
+        } else {
+          bukaTtd();
+        }
+      }
+      var timer = setInterval(function () {
+        if (sisa > 0) sisa--;
+        perbarui();
+        if (sisa <= 0 && sampaiBawah) clearInterval(timer);
+      }, 1000);
+      perbarui();
+
+      var akhir = document.getElementById('akhir');
+      if ('IntersectionObserver' in window) {
+        new IntersectionObserver(function (es) {
+          es.forEach(function (e) { if (e.isIntersecting) { sampaiBawah = true; perbarui(); } });
+        }, { threshold: 0.1 }).observe(akhir);
+      } else {
+        window.addEventListener('scroll', function () {
+          if (window.innerHeight + window.scrollY >= document.body.scrollHeight - 40) { sampaiBawah = true; perbarui(); }
+        });
+      }
+      window.addEventListener('scroll', function () {
+        var tinggi = document.body.scrollHeight - window.innerHeight;
+        var pct = tinggi > 0 ? Math.min(100, Math.round(window.scrollY / tinggi * 100)) : 100;
+        document.getElementById('progres').style.width = pct + '%';
+      });
+      // dokumen pendek (tidak perlu menggulir)
+      setTimeout(function () {
+        var tinggi = document.body.scrollHeight - window.innerHeight;
+        if (tinggi <= 20) { sampaiBawah = true; perbarui(); }
+      }, 800);
+    }
+
+    function bukaTtd() {
+      if (padSiap) return;
+      padSiap = true;
+      document.getElementById('kunci').classList.add('d-none');
+      var area = document.getElementById('ttdArea');
+      area.className = 'ttd-box';
+      area.innerHTML =
+        '<div class="fw-bold mb-3"><i class="bi bi-pen me-1"></i>Tanda Tangan &amp; Tanggapan</div>' +
+        '<label class="form-label small">Nama Kapten / Perwakilan Kapal</label>' +
+        '<input type="text" id="nama" class="form-control mb-3" maxlength="100" value="' + esc(paket.kapten || '') + '">' +
+        '<label class="form-label small">Tanda tangan (gambar dengan jari atau mouse)</label>' +
+        '<canvas id="pad"></canvas>' +
+        '<button type="button" class="btn btn-sm btn-outline-secondary mt-1 mb-3" onclick="hapusPad()"><i class="bi bi-eraser me-1"></i>Hapus tanda tangan</button>' +
+        '<label class="form-label small">Tanggapan / feedback (opsional)</label>' +
+        '<textarea id="tanggapan" class="form-control mb-3" rows="3" maxlength="2000" placeholder="Cth: Akan ditindaklanjuti sebelum keberangkatan berikutnya."></textarea>' +
+        '<div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="setuju">' +
+        '<label class="form-check-label" for="setuju">Saya telah membaca seluruh rekomendasi di atas dan menerimanya.</label></div>' +
+        '<div id="pesanTtd" class="text-danger small mb-2"></div>' +
+        '<button id="btnTtd" class="btn btn-primary w-100" onclick="kirim()"><i class="bi bi-send-check me-1"></i>Tandatangani &amp; Kirim</button>';
+      pasangPad();
+      if (!sudahBaca) {
+        sudahBaca = true;
+        jsonp({action: 'rekBaca', k: TOKEN}, function () {}, function () {});
+      }
+      setTimeout(function () { area.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 100);
+    }
+
+    function pasangPad() {
+      var canvas = document.getElementById('pad');
+      var rect = canvas.getBoundingClientRect();
+      var rasio = window.devicePixelRatio || 1;
+      canvas.width = Math.max(rect.width, 280) * rasio;
+      canvas.height = 170 * rasio;
+      var ctx = canvas.getContext('2d');
+      ctx.scale(rasio, rasio);
+      ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.strokeStyle = '#111827';
+      var gambar = false;
+      function pos(e) { var r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+      canvas.addEventListener('pointerdown', function (e) {
+        gambar = true; canvas.setPointerCapture(e.pointerId);
+        var p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); e.preventDefault();
+      });
+      canvas.addEventListener('pointermove', function (e) {
+        if (!gambar) return;
+        var p = pos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); adaGoresan = true;
+      });
+      function stop() { gambar = false; }
+      canvas.addEventListener('pointerup', stop);
+      canvas.addEventListener('pointercancel', stop);
+    }
+
+    function hapusPad() {
+      var c = document.getElementById('pad');
+      var ctx = c.getContext('2d');
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c.width, c.height); ctx.restore();
+      adaGoresan = false;
+    }
+
+    function ttdDataUrl() {
+      var c = document.getElementById('pad');
+      var t = document.createElement('canvas');
+      t.width = c.width; t.height = c.height;
+      var x = t.getContext('2d');
+      x.fillStyle = '#fff'; x.fillRect(0, 0, t.width, t.height);
+      x.drawImage(c, 0, 0);
+      return t.toDataURL('image/png');
+    }
+
+    function kirim() {
+      var pesan = document.getElementById('pesanTtd');
+      pesan.textContent = '';
+      var nama = document.getElementById('nama').value.trim();
+      if (!nama) { pesan.textContent = 'Nama wajib diisi.'; return; }
+      if (!adaGoresan) { pesan.textContent = 'Mohon tanda tangan pada kotak yang tersedia.'; return; }
+      if (!document.getElementById('setuju').checked) { pesan.textContent = 'Centang pernyataan telah membaca terlebih dahulu.'; return; }
+      var btn = document.getElementById('btnTtd');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Mengirim...';
+      var ttd = ttdDataUrl();
+      var tanggapan = document.getElementById('tanggapan').value;
+      var payload = JSON.stringify({action: 'kirimTtd', token: TOKEN, nama: nama, tanggapan: tanggapan, ttd: ttd, ua: navigator.userAgent});
+      var teksTombol = '<i class="bi bi-send-check me-1"></i>Tandatangani &amp; Kirim';
+
+      function gagalKirim(msg) {
+        pesan.textContent = msg;
+        btn.disabled = false;
+        btn.innerHTML = teksTombol;
+      }
+
+      // POST tidak bisa dibaca balasannya (batasan browser), jadi hasilnya dipastikan lewat status
+      function cekHasil(n) {
+        jsonp({action: 'rekStatus', k: TOKEN}, function (r) {
+          if (r && r.ok && r.sudahTtd) {
+            paket.sudahTtd = true;
+            paket.nama = r.nama || nama;
+            paket.tglTtd = r.tglTtd;
+            paket.tanggapan = r.tanggapan;
+            paket.kode = r.kode;
+            paket.ttd = ttd;
+            var area = document.getElementById('ttdArea');
+            area.className = '';
+            area.innerHTML = blokSelesai();
+            window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'});
+            return;
+          }
+          if (r && r.pesanTerakhir) { gagalKirim(r.pesanTerakhir); return; }
+          if (n < 8) { setTimeout(function () { cekHasil(n + 1); }, 1500); return; }
+          gagalKirim('Pengiriman belum terkonfirmasi. Periksa sinyal lalu tekan tombol Kirim lagi.');
+        }, function (msg) {
+          if (n < 8) { setTimeout(function () { cekHasil(n + 1); }, 2000); return; }
+          gagalKirim(msg);
+        });
+      }
+
+      function kirimPost() {
+        fetch(EXEC_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: {'Content-Type': 'text/plain;charset=UTF-8'},
+          body: payload
+        }).then(function () { cekHasil(0); }, function () { cekHasil(0); });
+      }
+
+      // pastikan "dibaca" tercatat di server sebelum tanda tangan dikirim
+      jsonp({action: 'rekBaca', k: TOKEN}, kirimPost, gagalKirim);
+    }
+
+    function unduhPdf(final) {
+      try {
+        var extra = final ? { tanggapan: paket.tanggapan, waktuTtd: paket.tglTtd, kode: paket.kode } : {};
+        if (final && paket.ttd) {
+          ukurGambar(paket.ttd, function (sig) {
+            buatPdfRekomendasi(paket.cfg, paket.objek, paket.tanggal, paket.items, paket.nama, sig, extra);
+          });
+        } else {
+          buatPdfRekomendasi(paket.cfg, paket.objek, paket.tanggal, paket.items, paket.kapten || '', null, extra);
+        }
+      } catch (e) {
+        alert('Gagal membuat PDF: ' + e.message);
+      }
+    }
+  </script>
+</body>
+</html>
