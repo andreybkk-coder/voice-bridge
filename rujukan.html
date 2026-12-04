@@ -44,7 +44,7 @@
   <div class="hero">
     <div class="k">Balai Kekarantinaan Kesehatan Kelas I Manado</div>
     <h1><i class="bi bi-hospital me-2"></i>Pengantar Izin Angkut Orang Sakit di Kapal</h1>
-    <p>Wilayah Kerja Pelabuhan Laut Petta</p>
+    <p id="wilkerNama">Wilayah Kerja</p>
   </div>
 
   <div id="muat" class="kartu atas text-center"><span class="spinner-border spinner-border-sm me-2"></span>Memeriksa tautan...</div>
@@ -167,7 +167,8 @@
 
 <script>
 (function () {
-  var EXEC_URL = 'https://script.google.com/macros/s/AKfycbxvzrGcS048ExawTl0d29hql4FsC2zjakS-lGVSCjKGfbOoLJpMUmMscO5beeVpcfU/exec';
+  var WILKER_NAMA = '';
+  var EXEC_URL = 'https://script.google.com/macros/s/GANTI_DENGAN_ID_DEPLOYMENT/exec';
   var $ = function (id) { return document.getElementById(id); };
   var TOKEN = (function () { var m = /[?&]k=([a-f0-9]{64})(?:&|$)/.exec(location.search); return m ? m[1] : ''; })();
   var PUB = (function () { var m = /[#&]p=([A-Za-z0-9_-]+)/.exec(location.hash); return m ? m[1] : ''; })();
@@ -223,6 +224,7 @@
     if (!window.crypto || !crypto.subtle) return galat('Browser ini tidak mendukung enkripsi. Gunakan Chrome, Edge, atau Safari terbaru.');
     jsonp({ action: 'rujStatus', k: TOKEN }, function (r) {
       if (!r || !r.ok) return galat((r && r.pesan) || 'Tautan tidak dapat dibuka.');
+      if (r.wilker) { WILKER_NAMA = r.wilker; $('wilkerNama').textContent = r.wilker; }
       if (r.status === 'Terisi') return galat('Formulir ini sudah diisi dan dikirim.');
       if (r.status === 'Terkunci') return galat('Tautan terkunci karena kode salah berulang. Minta petugas membuat tautan baru.');
       tampil('gerbang');
@@ -431,7 +433,7 @@
     // kop
     doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(100, 116, 139);
     teks('BALAI KEKARANTINAAN KESEHATAN KELAS I MANADO', W / 2, y, { align: 'center' }); y += 4.2;
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); teks('Wilayah Kerja Pelabuhan Laut Petta', W / 2, y, { align: 'center' }); y += 7;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); teks((extra && extra.wilkerNama) || '', W / 2, y, { align: 'center' }); y += 7;
     doc.setTextColor(NAVY[0], NAVY[1], NAVY[2]); doc.setFont('helvetica', 'bold'); doc.setFontSize(13.5);
     teks('SURAT PENGANTAR IZIN ANGKUT ORANG SAKIT', W / 2, y, { align: 'center' }); y += 5.8; teks('DI KAPAL', W / 2, y, { align: 'center' }); y += 3;
     doc.setDrawColor(NAVY[0], NAVY[1], NAVY[2]); doc.setLineWidth(0.9); doc.line(M, y, W - M, y); y += 6; doc.setTextColor(20, 20, 20);
@@ -535,7 +537,7 @@
 
 
   window.unduhSalinan = function () {
-    try { buatPdfRujukan(dataAkhir, {}); } catch (e) { alert(e.message); }
+    try { buatPdfRujukan(dataAkhir, { wilkerNama: WILKER_NAMA }); } catch (e) { alert(e.message); }
   };
 
   window.addEventListener('beforeunload', function (e) { if (!terkirim && !$('form').classList.contains('d-none')) { e.preventDefault(); e.returnValue = ''; } });
