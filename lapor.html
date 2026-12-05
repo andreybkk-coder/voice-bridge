@@ -94,8 +94,8 @@
 
 <script>
 (function () {
-  var EXEC_URL = 'https://script.google.com/macros/s/AKfycbxvzrGcS048ExawTl0d29hql4FsC2zjakS-lGVSCjKGfbOoLJpMUmMscO5beeVpcfU/exec';
-  var KONTAK_DARURAT = '082190641405';
+  var EXEC_URL = 'https://script.google.com/macros/s/GANTI_DENGAN_ID_DEPLOYMENT/exec';
+  var KONTAK_DARURAT = '';
   var T0 = Date.now();
   var $ = function (i) { return document.getElementById(i); };
   var terkirim = false;
@@ -106,7 +106,15 @@
     var t = setTimeout(function () { if (!selesai) { selesai = true; hapus(); gagal('Koneksi lambat atau terputus. Periksa sinyal lalu coba lagi.'); } }, 30000);
     function hapus() { try { delete window[nama]; } catch (e) { window[nama] = undefined; } if (s.parentNode) s.parentNode.removeChild(s); }
     window[nama] = function (d) { if (selesai) return; selesai = true; clearTimeout(t); hapus(); cb(d); };
-    s.onerror = function () { if (selesai) return; selesai = true; clearTimeout(t); hapus(); gagal('Tidak dapat terhubung ke server. Periksa sinyal internet lalu coba lagi.'); };
+    function menyerah() { if (selesai) return; selesai = true; clearTimeout(t); hapus(); gagal('Tidak dapat terhubung ke server. Periksa sinyal internet lalu coba lagi.'); }
+    s.onerror = function () {
+      if (selesai) return;
+      if (!window.fetch) return menyerah();
+      fetch(EXEC_URL + '?' + q + '&_=' + Date.now(), { method: 'GET', credentials: 'omit', cache: 'no-store', redirect: 'follow' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) { if (selesai) return; selesai = true; clearTimeout(t); hapus(); cb(d); })
+        .catch(menyerah);
+    };
     s.src = EXEC_URL + '?' + q + '&callback=' + nama + '&_=' + Date.now();
     document.head.appendChild(s);
   }
@@ -128,7 +136,7 @@
       try { var s = JSON.parse(localStorage.getItem('siarLapor') || '{}'); if (s.pelapor) $('pelapor').value = s.pelapor; if (s.wa) $('wa').value = s.wa; } catch (e) {}
       if (KONTAK_DARURAT) $('kontakDarurat').innerHTML = 'Kontak: <b>' + esc(KONTAK_DARURAT) + '</b>';
       T0 = Date.now(); tampil('form');
-    }, function (m) { $('muat').innerHTML = '<div class="text-danger">' + esc(m) + '</div><button class="btn btn-sm btn-outline-primary mt-2" onclick="location.reload()">Coba lagi</button>'; });
+    }, function (m) { $('muat').innerHTML = '<div class="text-danger">' + esc(m) + '</div><button class="btn btn-sm btn-outline-primary mt-2" onclick="location.reload()">Coba lagi</button><div class="sub mt-3">Untuk admin: <a href="' + esc(EXEC_URL) + '?action=laporInfo" target="_blank" rel="noopener">uji alamat server</a>. Bila yang tampil bukan teks <code>{"ok":true,...}</code>, periksa deployment Apps Script (akses "Siapa saja", versi terbaru, alamat /exec benar).</div>'; });
   }
 
   $('lokasi').addEventListener('change', function () { $('boxLain').classList.toggle('d-none', this.value !== 'Lainnya'); });
