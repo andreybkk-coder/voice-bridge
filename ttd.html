@@ -101,40 +101,57 @@ function siarKopPdf(doc, W, m) {
   // extra (opsional): { tanggapan, waktuTtd, kode, petugas: {nama, nip, ttd, stempel} }
   function buatPdfRekomendasi(cfg, objek, tanggal, items, kapten, sig, extra) {
     extra = extra || {};
-    var doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    // Kertas F4 (215 x 330 mm)
+    var doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: [215, 330] });
     var pageW = doc.internal.pageSize.getWidth();
     var pageH = doc.internal.pageSize.getHeight();
     var m = 18;
     var lebar = pageW - m * 2;
-    var y = 20;
-    siarKopPdf(doc, pageW, m); y = 36;
+    var batasBawah = pageH - 22;
+    var pt = extra.petugas || null;
+    var HITAM = [17, 24, 39];
 
     function halamanBaru() { doc.addPage(); y = 20; }
-    function pastikanRuang(tinggi) { if (y + tinggi > pageH - 18) halamanBaru(); }
+    function pastikanRuang(tinggi) { if (y + tinggi > batasBawah) halamanBaru(); }
 
-    // JUDUL
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(13);
-    doc.setTextColor(17, 24, 39);
-    var barisJudul = doc.splitTextToSize(cfg.judulPdf, lebar);
-    doc.text(barisJudul, pageW / 2, y, { align: 'center' });
-    y += barisJudul.length * 6;
-    var barisSub = doc.splitTextToSize(RESPON_SUBJUDUL, lebar);
-    doc.text(barisSub, pageW / 2, y, { align: 'center' });
-    y += barisSub.length * 6 + 1;
-    doc.setDrawColor(17, 24, 39);
-    doc.setLineWidth(0.8);
-    doc.line(m, y, pageW - m, y);
-    y += 8;
+    // ---------- KOP: logo Karantina Kesehatan (kiri), judul (tengah), logo SIAR + tulisan SIAR (kanan) ----------
+    var wilker = String((pt && pt.wilkerNama) || extra.wilkerNama || (typeof siarWilkerNama === 'function' ? siarWilkerNama() : '') || 'Pelabuhan Petta')
+      .replace(/^\s*wilayah kerja\s*/i, '').trim();
+    var subJudul = 'RESPON BKK KELAS I MANADO WILAYAH KERJA ' + wilker.toUpperCase();
+    var kkH = 22, kkW = kkH * 240 / 280, yLogo = 10;
+    var sH = 16, sW = sH * 88 / 127, xS = pageW - m - kkW + (kkW - sW) / 2;
+    try { doc.addImage(SIAR_KK, 'PNG', m, yLogo, kkW, kkH); } catch (e) { /* abaikan */ }
+    try { doc.addImage(SIAR_ICON_M, 'PNG', xS, yLogo, sW, sH); } catch (e) { /* abaikan */ }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(11, 37, 69);
+    doc.text('SIAR', xS + sW / 2, yLogo + sH + 3.6, { align: 'center' });
 
-    // IDENTITAS
+    var lebarTengah = lebar - kkW * 2 - 8;
+    doc.setFontSize(12.5);
+    var barisJudul = doc.splitTextToSize(cfg.judulPdf, lebarTengah);
+    doc.setFontSize(10.5);
+    var barisSub = doc.splitTextToSize(subJudul, lebarTengah);
+    var tinggiBlok = barisJudul.length * 5.4 + barisSub.length * 4.8;
+    var y = yLogo + kkH / 2 - tinggiBlok / 2 + 4;
+    doc.setTextColor(HITAM[0], HITAM[1], HITAM[2]);
+    doc.setFontSize(12.5);
+    barisJudul.forEach(function (ln) { doc.text(ln, pageW / 2, y, { align: 'center' }); y += 5.4; });
+    doc.setFontSize(10.5);
+    barisSub.forEach(function (ln) { doc.text(ln, pageW / 2, y, { align: 'center' }); y += 4.8; });
+
+    var yGaris = Math.max(yLogo + kkH + 4, y + 1);
+    doc.setDrawColor(HITAM[0], HITAM[1], HITAM[2]);
+    doc.setLineWidth(0.8); doc.line(m, yGaris, pageW - m, yGaris);
+    doc.setLineWidth(0.25); doc.line(m, yGaris + 1, pageW - m, yGaris + 1);
+    y = yGaris + 9;
+
+    // ---------- IDENTITAS ----------
     doc.setFontSize(11);
     function baris(label, nilai) {
       doc.setFont('helvetica', 'bold');
       doc.text(label, m, y);
       doc.text(':', m + 46, y);
       doc.setFont('helvetica', 'normal');
-      var teks = doc.splitTextToSize(nilai, lebar - 50);
+      var teks = doc.splitTextToSize(String(nilai || '-'), lebar - 50);
       doc.text(teks, m + 50, y);
       y += teks.length * 5.5 + 1.5;
     }
@@ -142,97 +159,119 @@ function siarKopPdf(doc, W, m) {
     baris('Tanggal Pemeriksaan', formatTanggalIndo(tanggal));
     y += 4;
 
-    // GAMBAR + REKOMENDASI
+    // Teks rata kiri-kanan (baris terakhir tiap paragraf rata kiri)
+    function tulisRata(teks, x, w, tinggiBaris) {
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5);
+      String(teks || '-').split(/\n+/).forEach(function (para) {
+        para = para.replace(/\s+/g, ' ').trim();
+        if (!para) return;
+        var lines = doc.splitTextToSize(para, w);
+        lines.forEach(function (ln, k) {
+          pastikanRuang(tinggiBaris);
+          var kata = ln.trim().split(' ');
+          if (k === lines.length - 1 || kata.length < 2) { doc.text(ln.trim(), x, y); }
+          else {
+            var total = 0; kata.forEach(function (kt) { total += doc.getTextWidth(kt); });
+            var sela = (w - total) / (kata.length - 1), xx = x;
+            kata.forEach(function (kt) { doc.text(kt, xx, y); xx += doc.getTextWidth(kt) + sela; });
+          }
+          y += tinggiBaris;
+        });
+        y += 1;
+      });
+    }
+    function subJudulNarasi(t) {
+      pastikanRuang(14);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(11, 59, 143);
+      doc.text(t, m, y); y += 5.2;
+      doc.setTextColor(HITAM[0], HITAM[1], HITAM[2]);
+    }
+    // Pecah narasi menjadi blok: { judul (kata kunci), rek, risiko }
+    function pecahNarasi(teks) {
+      return String(teks || '').split(/\n\s*\n/).map(function (b) {
+        b = b.replace(/^\s*\d+\.\s*/, '').trim();
+        if (!b) return null;
+        var risiko = '', mr = /\n\s*((?:Penyakit|Risiko)[^:\n]{0,80}):\s*([\s\S]*)$/i.exec(b);
+        if (mr) { risiko = mr[2].trim(); b = b.slice(0, mr.index).trim(); }
+        var judul = '', rek = b, mj = /^([^:\n]{2,70}):\s+([\s\S]+)$/.exec(b);
+        if (mj && mj[1].trim().split(/\s+/).length <= 8) { judul = mj[1].trim(); rek = mj[2].trim(); }
+        return { judul: judul, rek: rek, risiko: risiko };
+      }).filter(function (x) { return x; });
+    }
+
+    // ---------- TEMUAN ----------
     items.forEach(function (it, i) {
-      pastikanRuang(20);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(11);
-      doc.text('Temuan ' + (i + 1), m, y);
-      y += 4;
+      var blok = pecahNarasi(it.rekomendasi);
+      var kunci = blok.filter(function (b) { return b.judul; }).map(function (b) { return '"' + b.judul.toUpperCase() + '"'; });
+      pastikanRuang(24);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(11.5); doc.setTextColor(HITAM[0], HITAM[1], HITAM[2]);
+      var kepala = doc.splitTextToSize('TEMUAN ' + (i + 1) + (kunci.length ? ': ' + kunci.join(', ') : ''), lebar);
+      kepala.forEach(function (ln) { doc.text(ln, m, y); y += 5.4; });
+      y += 0.5;
 
       if (it.foto) {
-        var maxW = lebar, maxH = 85;
+        var maxW = lebar, maxH = 100;
         var rasio = Math.min(maxW / it.foto.w, maxH / it.foto.h);
         var w = it.foto.w * rasio, h = it.foto.h * rasio;
         pastikanRuang(h + 6);
         var x = m + (lebar - w) / 2;
         doc.addImage(it.foto.dataUrl, 'JPEG', x, y, w, h);
-        doc.setDrawColor(148, 163, 184);
-        doc.setLineWidth(0.3);
-        doc.rect(x, y, w, h);
-        y += h + 5;
+        doc.setDrawColor(148, 163, 184); doc.setLineWidth(0.3); doc.rect(x, y, w, h);
+        y += h + 6;
       }
 
-      doc.setFont('helvetica', 'bold');
-      pastikanRuang(10);
-      doc.text('Rekomendasi:', m, y);
-      y += 5.5;
-      doc.setFont('helvetica', 'normal');
-      var teksRek = doc.splitTextToSize((it.rekomendasi || '-').trim() || '-', lebar);
-      teksRek.forEach(function (ln) {
-        pastikanRuang(6);
-        doc.text(ln, m, y);
-        y += 5.2;
+      if (!blok.length) blok = [{ judul: '', rek: '-', risiko: '' }];
+      var banyak = blok.filter(function (b) { return b.judul; }).length > 1;
+      blok.forEach(function (b, k) {
+        if (banyak && b.judul) {
+          pastikanRuang(16);
+          doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5);
+          doc.text((k + 1) + '. ' + b.judul, m, y); y += 5.4;
+        }
+        subJudulNarasi('Rekomendasi');
+        tulisRata(b.rek, m, lebar, 5.1);
+        if (b.risiko) { y += 1; subJudulNarasi('Risiko Penyakit'); tulisRata(b.risiko, m, lebar, 5.1); }
+        y += 2;
       });
-      y += 6;
+      y += 4;
     });
 
-    // TANGGAPAN KAPTEN (bila ada)
+    // ---------- TANGGAPAN KAPTEN ----------
     if (extra.tanggapan) {
       pastikanRuang(20);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(11);
-      doc.text('Tanggapan Kapten / Perwakilan Kapal:', m, y);
-      y += 5.5;
-      doc.setFont('helvetica', 'normal');
-      doc.splitTextToSize(extra.tanggapan, lebar).forEach(function (ln) {
-        pastikanRuang(6);
-        doc.text(ln, m, y);
-        y += 5.2;
-      });
-      y += 6;
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
+      doc.text('Tanggapan Kapten / Perwakilan Kapal:', m, y); y += 5.5;
+      tulisRata(extra.tanggapan, m, lebar, 5.1);
+      y += 5;
     }
 
-    // PENUTUP: PETUGAS PEMERIKSA (kiri) + KAPTEN / PERWAKILAN (kanan)
-    var pt = extra.petugas || null;
-    pastikanRuang(extra.waktuTtd ? 78 : 70);
-    var xTtd = pageW - m - 70;
-    var xPet = m;
+    // ---------- PENUTUP: PETUGAS (kiri) + KAPTEN (kanan) ----------
+    pastikanRuang(extra.waktuTtd ? 64 : 56);
+    var xTtd = pageW - m - 70, xPet = m;
     function muatGambar(img, fmt, bx, by, bw, bh) {
-      // sisipkan gambar proporsional di dalam kotak bx,by,bw,bh (rata tengah)
-      var r = Math.min(bw / img.w, bh / img.h);
-      var w = img.w * r, h = img.h * r;
+      var r = Math.min(bw / img.w, bh / img.h), w = img.w * r, h = img.h * r;
       doc.addImage(img.dataUrl, fmt, bx + (bw - w) / 2, by + (bh - h) / 2, w, h);
     }
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(11);
-    doc.setTextColor(17, 24, 39);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.setTextColor(HITAM[0], HITAM[1], HITAM[2]);
     doc.text('Kapten / Perwakilan Kapal,', xTtd, y);
     if (pt) doc.text('Petugas Pemeriksa,', xPet, y);
-    var ySig = y + 3;
-    var yNama = ySig + 34;
-
+    var ySig = y + 3, yNama = ySig + 34;
     if (sig) muatGambar(sig, 'PNG', xTtd, ySig, 62, 30);
     if (pt && pt.ttd) muatGambar(pt.ttd, 'PNG', xPet + 12, ySig + 1, 56, 28);
     if (pt && pt.stempel) muatGambar(pt.stempel, 'PNG', xPet - 4, ySig - 3, 36, 36);
-
     doc.setFont('helvetica', 'bold');
     var namaTtd = kapten || '(............................................)';
     doc.text(namaTtd, xTtd, yNama);
     doc.setLineWidth(0.3);
     doc.line(xTtd, yNama + 1, xTtd + Math.min(doc.getTextWidth(namaTtd), 70), yNama + 1);
     if (extra.waktuTtd) {
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.5);
-      doc.setTextColor(90);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(90);
       doc.text('Disetujui secara elektronik: ' + extra.waktuTtd, xTtd, yNama + 6);
       if (extra.kode) doc.text('Kode dokumen: ' + extra.kode, xTtd, yNama + 10);
-      doc.setTextColor(17, 24, 39);
-      doc.setFontSize(11);
+      doc.setTextColor(HITAM[0], HITAM[1], HITAM[2]); doc.setFontSize(11);
     }
     if (pt) {
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(11);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
       var barisNama = doc.splitTextToSize(pt.nama, 80);
       barisNama.forEach(function (ln, i) {
         var yy = yNama + i * 5;
@@ -242,16 +281,16 @@ function siarKopPdf(doc, W, m) {
       doc.setFont('helvetica', 'normal');
       doc.text('NIP. ' + pt.nip, xPet, yNama + barisNama.length * 5 + 1);
     }
-    y = yNama + 12;
 
-    // FOOTER nomor halaman
+    // ---------- FOOTER ----------
     var total = doc.internal.getNumberOfPages();
     for (var p = 1; p <= total; p++) {
       doc.setPage(p);
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8);
-      doc.setTextColor(120);
-      doc.text('Hal. ' + p + '/' + total, pageW - m, pageH - 8, { align: 'right' });
+      doc.setDrawColor(203, 213, 225); doc.setLineWidth(0.3); doc.line(m, pageH - 14, pageW - m, pageH - 14);
+      doc.setFont('helvetica', 'italic'); doc.setFontSize(8.5); doc.setTextColor(71, 85, 105);
+      doc.text('Sistem Intelijen, Alert, dan Respon (SIAR)', m, pageH - 9.5);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(120);
+      doc.text('Hal. ' + p + '/' + total, pageW - m, pageH - 9.5, { align: 'right' });
     }
 
     var aman = objek.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').substring(0, 40);
@@ -519,7 +558,7 @@ function siarKopPdf(doc, W, m) {
 
     function unduhPdf(final) {
       try {
-        var extra = final ? { tanggapan: paket.tanggapan, waktuTtd: paket.tglTtd, kode: paket.kode, petugas: paket.petugas } : { petugas: paket.petugas };
+        var extra = final ? { tanggapan: paket.tanggapan, waktuTtd: paket.tglTtd, kode: paket.kode, petugas: paket.petugas, wilkerNama: paket.wilkerNama } : { petugas: paket.petugas, wilkerNama: paket.wilkerNama };
         if (final && paket.ttd) {
           ukurGambar(paket.ttd, function (sig) {
             buatPdfRekomendasi(paket.cfg, paket.objek, paket.tanggal, paket.items, paket.nama, sig, extra);
