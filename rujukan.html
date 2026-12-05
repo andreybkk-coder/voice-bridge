@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="noindex,nofollow">
 <title>Formulir Pengantar Izin Angkut Orang Sakit - BKK Kelas I Manado</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
@@ -207,8 +207,17 @@ function siarKopPdf(doc, W, m) {
     var timer = setTimeout(function () { if (selesai) return; bersih(); gagal('Waktu habis. Periksa sinyal internet lalu coba lagi.'); }, 45000);
     function bersih() { selesai = true; clearTimeout(timer); try { delete window[nama]; } catch (e) { window[nama] = undefined; } if (s.parentNode) s.parentNode.removeChild(s); }
     window[nama] = function (r) { if (selesai) return; bersih(); ok(r); };
-    s.onerror = function () { if (selesai) return; bersih(); gagal('Tidak dapat terhubung ke server. Periksa sinyal internet lalu coba lagi.' + ' [' + (params.action || '?') + (navigator.onLine === false ? ', offline' : '') + ']'); };
     var q = Object.keys(params).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]); }).join('&');
+    function menyerah() { if (selesai) return; bersih(); gagal('Tidak dapat terhubung ke server. Periksa sinyal internet lalu coba lagi.' + ' [' + (params.action || '?') + (navigator.onLine === false ? ', offline' : '') + ']'); }
+    // Jalur utama: JSONP (tag script). Bila gagal dimuat, coba jalur cadangan lewat fetch.
+    s.onerror = function () {
+      if (selesai) return;
+      if (!window.fetch) return menyerah();
+      fetch(EXEC_URL + '?' + q + '&_=' + Date.now(), { method: 'GET', credentials: 'omit', cache: 'no-store', redirect: 'follow' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) { if (selesai) return; bersih(); ok(d); })
+        .catch(menyerah);
+    };
     s.src = EXEC_URL + '?' + q + '&callback=' + nama + '&_=' + Date.now();
     document.head.appendChild(s);
   }
