@@ -43,7 +43,7 @@ function siarKopPdf(doc, W, m) {
 
   <script>
     // GANTI dengan URL web app Apps Script Anda (berakhiran /exec)
-    var EXEC_URL = 'https://script.google.com/macros/s/AKfycbxvzrGcS048ExawTl0d29hql4FsC2zjakS-lGVSCjKGfbOoLJpMUmMscO5beeVpcfU/exec';
+    var EXEC_URL = 'https://script.google.com/macros/s/GANTI_DENGAN_ID_DEPLOYMENT/exec';
 
     var TOKEN = (function () {
       var m = /[?&]k=([a-f0-9]{64})(?:&|$)/.exec(location.search);
@@ -427,7 +427,7 @@ function siarKopPdf(doc, W, m) {
       ctx.scale(rasio, rasio);
       ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.strokeStyle = '#111827';
       var gambar = false;
-      function pos(e) { var r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+      function pos(e) { var r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left - canvas.clientLeft) * (canvas.width / rasio) / (canvas.clientWidth || 1), y: (e.clientY - r.top - canvas.clientTop) * (canvas.height / rasio) / (canvas.clientHeight || 1) }; }
       canvas.addEventListener('pointerdown', function (e) {
         gambar = true; canvas.setPointerCapture(e.pointerId);
         var p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); e.preventDefault();
