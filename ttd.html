@@ -205,7 +205,7 @@ function siarKopPdf(doc, W, m) {
       var kunci = blok.filter(function (b) { return b.judul; }).map(function (b) { return '"' + b.judul.toUpperCase() + '"'; });
       pastikanRuang(24);
       doc.setFont('helvetica', 'bold'); doc.setFontSize(11.5); doc.setTextColor(HITAM[0], HITAM[1], HITAM[2]);
-      var kepala = doc.splitTextToSize('TEMUAN ' + (i + 1) + (kunci.length ? ': ' + kunci.join(', ') : ''), lebar);
+      var kepala = doc.splitTextToSize('CATATAN INSPEKSI ' + (i + 1) + (kunci.length ? ': ' + kunci.join(', ') : ''), lebar);
       kepala.forEach(function (ln) { doc.text(ln, m, y); y += 5.4; });
       y += 0.5;
 
@@ -342,8 +342,8 @@ function siarKopPdf(doc, W, m) {
       }
 
       paket.items.forEach(function (it, i) {
-        h += '<div class="temuan"><div class="fw-bold mb-2">Temuan ' + (i + 1) + '</div>';
-        if (it.foto) h += '<img src="' + it.foto.dataUrl + '" alt="Temuan ' + (i + 1) + '" class="mb-2">';
+        h += '<div class="temuan"><div class="fw-bold mb-2">Catatan Inspeksi ' + (i + 1) + '</div>';
+        if (it.foto) h += '<img src="' + it.foto.dataUrl + '" alt="Catatan inspeksi ' + (i + 1) + '" class="mb-2">';
         h += '<div class="fw-semibold small text-muted">Rekomendasi</div>' +
              '<div class="rek">' + esc(it.rekomendasi || '-') + '</div></div>';
       });
