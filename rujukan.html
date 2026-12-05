@@ -271,7 +271,7 @@ function siarKopPdf(doc, W, m) {
     $('btnKode').disabled = true; $('kodeMsg').textContent = 'Memeriksa kode...';
     var percobaan = 0;
     (function kirim() {
-      jsonp({ action: 'rujVerif', k: TOKEN, c: k }, function (r) {
+      jsonp({ action: 'rujVerif', k: TOKEN, kv: k }, function (r) {
         $('btnKode').disabled = false;
         if (r && r.ok) { KODE = k; siapkanForm(); tampil('form'); }
         else $('kodeMsg').textContent = (r && r.pesan) || 'Kode tidak dapat diverifikasi.';
@@ -281,7 +281,7 @@ function siarKopPdf(doc, W, m) {
         $('kodeMsg').innerHTML = '';
         $('kodeMsg').appendChild(document.createTextNode(m));
         var uji = document.createElement('div'); uji.className = 'small text-muted mt-2';
-        uji.innerHTML = 'Untuk admin: <a target="_blank" rel="noopener" href="' + EXEC_URL + '?action=rujVerif&k=uji&c=000000">uji alamat server</a> (harus tampil teks {"ok":false,...}).';
+        uji.innerHTML = 'Untuk admin: <a target="_blank" rel="noopener" href="' + EXEC_URL + '?action=rujVerif&k=uji&kv=000000">uji alamat server</a> (harus tampil teks {"ok":false,...}).';
         $('kodeMsg').appendChild(uji);
       });
     })();
@@ -592,6 +592,6 @@ function siarKopPdf(doc, W, m) {
   mulai();
 })();
 </script>
-<div style="text-align:center;font-size:11px;color:#94a3b8;margin:12px 0 20px">versi 2026-12-05d</div>
+<div style="text-align:center;font-size:11px;color:#94a3b8;margin:12px 0 20px">versi 2026-12-05e</div>
 </body>
 </html>
