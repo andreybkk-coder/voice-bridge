@@ -462,12 +462,24 @@ var NTL = (function () {
 
   // ---------- tanda tangan ----------
   function buatPad(id) {
-    var c = $(id), r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-    c.width = Math.max(300, r.width) * dpr; c.height = 150 * dpr;
-    var x = c.getContext('2d'); x.scale(dpr, dpr); x.lineWidth = 2.4; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#14213d';
+    var c = $(id), dpr = 1, x = c.getContext('2d');
     var on = false, ada = false;
-    function pos(e) { var b = c.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; }
-    c.addEventListener('pointerdown', function (e) { on = true; c.setPointerCapture(e.pointerId); var p = pos(e); x.beginPath(); x.moveTo(p.x, p.y); e.preventDefault(); });
+    function ukur() {
+      var lw = c.clientWidth, lh = c.clientHeight || 150;
+      if (!lw) return;
+      dpr = window.devicePixelRatio || 1;
+      if (c.width === Math.round(lw * dpr) && c.height === Math.round(lh * dpr)) return;
+      c.width = Math.round(lw * dpr); c.height = Math.round(lh * dpr);
+      x.setTransform(dpr, 0, 0, dpr, 0, 0); x.lineWidth = 2.4; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#14213d';
+      ada = false;
+    }
+    ukur();
+    window.addEventListener('resize', function () { if (!ada) ukur(); });
+    function pos(e) {
+      var b = c.getBoundingClientRect();
+      return { x: (e.clientX - b.left - c.clientLeft) * (c.width / dpr) / (c.clientWidth || 1), y: (e.clientY - b.top - c.clientTop) * (c.height / dpr) / (c.clientHeight || 1) };
+    }
+    c.addEventListener('pointerdown', function (e) { if (!ada) ukur(); on = true; c.setPointerCapture(e.pointerId); var p = pos(e); x.beginPath(); x.moveTo(p.x, p.y); e.preventDefault(); });
     c.addEventListener('pointermove', function (e) { if (!on) return; var p = pos(e); x.lineTo(p.x, p.y); x.stroke(); ada = true; });
     ['pointerup', 'pointercancel'].forEach(function (n) { c.addEventListener(n, function () { on = false; }); });
     return {
