@@ -201,7 +201,7 @@ function siarKopPdf(doc, W, m) {
     var timer = setTimeout(function () { if (selesai) return; bersih(); gagal('Waktu habis. Periksa sinyal internet lalu coba lagi.'); }, 45000);
     function bersih() { selesai = true; clearTimeout(timer); try { delete window[nama]; } catch (e) { window[nama] = undefined; } if (s.parentNode) s.parentNode.removeChild(s); }
     window[nama] = function (r) { if (selesai) return; bersih(); ok(r); };
-    s.onerror = function () { if (selesai) return; bersih(); gagal('Tidak dapat terhubung ke server. Periksa sinyal internet lalu coba lagi.'); };
+    s.onerror = function () { if (selesai) return; bersih(); gagal('Tidak dapat terhubung ke server. Periksa sinyal internet lalu coba lagi.' + ' [' + (params.action || '?') + (navigator.onLine === false ? ', offline' : '') + ']'); };
     var q = Object.keys(params).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]); }).join('&');
     s.src = EXEC_URL + '?' + q + '&callback=' + nama + '&_=' + Date.now();
     document.head.appendChild(s);
@@ -241,12 +241,23 @@ function siarKopPdf(doc, W, m) {
   window.verifKode = function () {
     var k = $('kode').value.trim();
     if (!/^\d{6}$/.test(k)) { $('kodeMsg').textContent = 'Kode terdiri dari 6 angka.'; return; }
-    $('btnKode').disabled = true; $('kodeMsg').textContent = '';
-    jsonp({ action: 'rujVerif', k: TOKEN, c: k }, function (r) {
-      $('btnKode').disabled = false;
-      if (r && r.ok) { KODE = k; siapkanForm(); tampil('form'); }
-      else $('kodeMsg').textContent = (r && r.pesan) || 'Kode tidak dapat diverifikasi.';
-    }, function (m) { $('btnKode').disabled = false; $('kodeMsg').textContent = m; });
+    $('btnKode').disabled = true; $('kodeMsg').textContent = 'Memeriksa kode...';
+    var percobaan = 0;
+    (function kirim() {
+      jsonp({ action: 'rujVerif', k: TOKEN, c: k }, function (r) {
+        $('btnKode').disabled = false;
+        if (r && r.ok) { KODE = k; siapkanForm(); tampil('form'); }
+        else $('kodeMsg').textContent = (r && r.pesan) || 'Kode tidak dapat diverifikasi.';
+      }, function (m) {
+        if (percobaan++ < 1) { $('kodeMsg').textContent = 'Mencoba lagi...'; return setTimeout(kirim, 1200); }
+        $('btnKode').disabled = false;
+        $('kodeMsg').innerHTML = '';
+        $('kodeMsg').appendChild(document.createTextNode(m));
+        var uji = document.createElement('div'); uji.className = 'small text-muted mt-2';
+        uji.innerHTML = 'Untuk admin: <a target="_blank" rel="noopener" href="' + EXEC_URL + '?action=rujVerif&k=uji&c=000000">uji alamat server</a> (harus tampil teks {"ok":false,...}).';
+        $('kodeMsg').appendChild(uji);
+      });
+    })();
   };
   $('kode').addEventListener('keydown', function (e) { if (e.key === 'Enter') window.verifKode(); });
 
