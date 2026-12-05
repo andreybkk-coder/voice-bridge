@@ -176,7 +176,7 @@ function siarKopPdf(doc, W, m) {
 <script>
 (function () {
   var WILKER_NAMA = '';
-  var EXEC_URL = 'https://script.google.com/macros/s/AKfycbxvzrGcS048ExawTl0d29hql4FsC2zjakS-lGVSCjKGfbOoLJpMUmMscO5beeVpcfU/exec';
+  var EXEC_URL = 'https://script.google.com/macros/s/GANTI_DENGAN_ID_DEPLOYMENT/exec';
   // Tautan yang dibuat SIAR membawa alamat server yang benar (parameter u). Dipakai lebih dulu agar tidak perlu mengedit file ini.
   (function () {
     var m = /[#&]u=([^&]+)/.exec(location.hash), u = '';
@@ -202,24 +202,28 @@ function siarKopPdf(doc, W, m) {
   ];
 
   var jsonpSeq = 0;
+  // Pengambilan data: jalur utama fetch TANPA cookie (menghindari galat "unable to open the file" bila browser
+  // sedang masuk ke beberapa akun Google). Jalur cadangan: JSONP lewat tag script.
   function jsonp(params, ok, gagal) {
-    var nama = '__siarCb' + (++jsonpSeq) + '_' + Date.now(), s = document.createElement('script'), selesai = false;
-    var timer = setTimeout(function () { if (selesai) return; bersih(); gagal('Waktu habis. Periksa sinyal internet lalu coba lagi.'); }, 45000);
-    function bersih() { selesai = true; clearTimeout(timer); try { delete window[nama]; } catch (e) { window[nama] = undefined; } if (s.parentNode) s.parentNode.removeChild(s); }
-    window[nama] = function (r) { if (selesai) return; bersih(); ok(r); };
     var q = Object.keys(params).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]); }).join('&');
-    function menyerah() { if (selesai) return; bersih(); gagal('Tidak dapat terhubung ke server. Periksa sinyal internet lalu coba lagi.' + ' [' + (params.action || '?') + (navigator.onLine === false ? ', offline' : '') + ']'); }
-    // Jalur utama: JSONP (tag script). Bila gagal dimuat, coba jalur cadangan lewat fetch.
-    s.onerror = function () {
+    var selesai = false;
+    var timer = setTimeout(function () { if (selesai) return; selesai = true; gagal('Waktu habis. Periksa sinyal internet lalu coba lagi.'); }, 45000);
+    function sukses(d) { if (selesai) return; selesai = true; clearTimeout(timer); ok(d); }
+    function menyerah() { if (selesai) return; selesai = true; clearTimeout(timer); gagal('Tidak dapat terhubung ke server. Periksa sinyal internet lalu coba lagi.' + ' [' + (params.action || '?') + (navigator.onLine === false ? ', offline' : '') + ']'); }
+    function lewatScript() {
       if (selesai) return;
-      if (!window.fetch) return menyerah();
-      fetch(EXEC_URL + '?' + q + '&_=' + Date.now(), { method: 'GET', credentials: 'omit', cache: 'no-store', redirect: 'follow' })
-        .then(function (r) { return r.json(); })
-        .then(function (d) { if (selesai) return; bersih(); ok(d); })
-        .catch(menyerah);
-    };
-    s.src = EXEC_URL + '?' + q + '&callback=' + nama + '&_=' + Date.now();
-    document.head.appendChild(s);
+      var nama = '__siarCb' + (++jsonpSeq) + '_' + Date.now(), s = document.createElement('script');
+      function bersihS() { try { delete window[nama]; } catch (e) { window[nama] = undefined; } if (s.parentNode) s.parentNode.removeChild(s); }
+      window[nama] = function (r) { bersihS(); sukses(r); };
+      s.onerror = function () { bersihS(); menyerah(); };
+      s.src = EXEC_URL + '?' + q + '&callback=' + nama + '&_=' + Date.now();
+      document.head.appendChild(s);
+    }
+    if (!window.fetch) return lewatScript();
+    fetch(EXEC_URL + '?' + q + '&_=' + Date.now(), { method: 'GET', credentials: 'omit', cache: 'no-store', redirect: 'follow' })
+      .then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); })
+      .then(sukses)
+      .catch(lewatScript);
   }
 
   function tampil(id) { ['muat', 'galat', 'gerbang', 'form', 'selesai'].forEach(function (x) { $(x).classList.toggle('d-none', x !== id); }); window.scrollTo(0, 0); }
