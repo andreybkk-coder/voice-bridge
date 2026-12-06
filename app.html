@@ -59,9 +59,9 @@
   var terpasang = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 
   frame.src = EXEC_URL;
-  // Bila dalam 15 detik SIAR di dalam bingkai tidak menyapa, anggap gagal dimuat (diblokir) dan tawarkan buka langsung
+  // Bila dalam 3 detik SIAR di dalam bingkai tidak menyapa, anggap gagal dimuat (diblokir) dan tawarkan buka langsung
   var tersambung = false;
-  setTimeout(function () { if (!tersambung && EXEC_URL.indexOf('GANTI_') === -1) $('gagal').classList.add('tampil'); }, 15000);
+  setTimeout(function () { if (!tersambung && EXEC_URL.indexOf('GANTI_') === -1) $('gagal').classList.add('tampil'); }, 3000);
   $('btnLangsung').onclick = function () { location.href = EXEC_URL; };
   frame.addEventListener('load', function () { setTimeout(function () { $('muat').classList.add('hilang'); }, 400); });
   setTimeout(function () { $('muat').classList.add('hilang'); }, 8000);
