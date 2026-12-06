@@ -1,6 +1,6 @@
 // Service worker SIAR: membuat aplikasi bisa dipasang, menyimpan cangkang untuk dibuka cepat,
 // dan menangani ketukan pada notifikasi.
-var CACHE = 'siar-cangkang-v2';
+var CACHE = 'siar-cangkang-v3';
 var BERKAS = ['./app.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './badge-96.png'];
 
 self.addEventListener('install', function (e) {
