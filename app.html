@@ -24,13 +24,27 @@
   #muat { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; gap: 14px; background: #0b2545; transition: opacity .3s; }
   #muat img { width: 96px; height: 96px; border-radius: 22px; }
   #muat.hilang { opacity: 0; pointer-events: none; }
+  #gagal { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; background: #0b2545; color: #fff; text-align: center; font-size: 15px; line-height: 1.45; }
+  #gagal.tampil { display: flex; }
+  #gagal img { width: 80px; height: 80px; border-radius: 18px; }
+  #gagal button, #gagal a { display: block; width: 100%; max-width: 320px; border: 0; border-radius: 10px; padding: 12px; font-weight: 700; font-size: 15px; text-decoration: none; text-align: center; }
+  #gagal .utama { background: #f2a900; color: #0b2545; }
+  #gagal .kedua { background: rgba(255,255,255,.12); color: #fff; }
+  #gagal small { opacity: .8; max-width: 360px; }
   iframe { flex: 1; width: 100%; border: 0; background: #fff; }
 </style>
 </head>
 <body>
 <div id="bar"><img src="icon-192.png" alt=""><div class="tx" id="barTeks"></div><span id="barTombol"></span><button class="tdk" onclick="tutupBar()" aria-label="Tutup">&#10005;</button></div>
-<iframe id="siar" title="SIAR" allow="clipboard-write; autoplay"></iframe>
+<iframe id="siar" title="SIAR" allow="clipboard-write; autoplay; local-network-access; local-network; loopback-network"></iframe>
 <div id="muat"><img src="icon-192.png" alt=""><div>Memuat SIAR...</div></div>
+<div id="gagal">
+  <img src="icon-192.png" alt="">
+  <div><b>SIAR belum bisa dimuat di dalam aplikasi.</b></div>
+  <small>Chrome atau jaringan Anda memblokir halaman SIAR di dalam aplikasi. Anda tetap bisa membuka SIAR langsung, atau izinkan "Akses jaringan lokal" untuk situs ini lalu coba lagi.</small>
+  <button class="utama" id="btnLangsung" type="button">Buka SIAR langsung</button>
+  <button class="kedua" type="button" onclick="location.reload()">Coba lagi</button>
+</div>
 
 <script>
 (function () {
@@ -45,6 +59,10 @@
   var terpasang = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 
   frame.src = EXEC_URL;
+  // Bila dalam 15 detik SIAR di dalam bingkai tidak menyapa, anggap gagal dimuat (diblokir) dan tawarkan buka langsung
+  var tersambung = false;
+  setTimeout(function () { if (!tersambung && EXEC_URL.indexOf('GANTI_') === -1) $('gagal').classList.add('tampil'); }, 15000);
+  $('btnLangsung').onclick = function () { location.href = EXEC_URL; };
   frame.addEventListener('load', function () { setTimeout(function () { $('muat').classList.add('hilang'); }, 400); });
   setTimeout(function () { $('muat').classList.add('hilang'); }, 8000);
 
@@ -64,6 +82,7 @@
     if (!asalSah(ev.origin) || !ev.data || !ev.data.type) return;
     var d = ev.data;
     if (d.type === 'SIAR_HALO') {
+      tersambung = true; $('gagal').classList.remove('tampil');
       anak = ev.source; kirimKeAnak(status());
       if (menuAwal) { kirimKeAnak({ type: 'SIAR_BUKA_MENU', menu: menuAwal }); menuAwal = ''; }
     } else if (d.type === 'SIAR_MINTA_IZIN') {
