@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dikte Notulen - Osi SIAR</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #eef2f7; color: #0f172a; }
+  header { background: #0b2545; color: #fff; padding: 12px 16px; }
+  header b { display: block; font-size: 1rem; }
+  header small { opacity: .8; }
+  main { padding: 14px; max-width: 640px; margin: 0 auto; }
+  .status { display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 12px; padding: 12px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .titik { width: 14px; height: 14px; border-radius: 50%; background: #94a3b8; flex: none; }
+  .aktif .titik { background: #dc2626; animation: denyut 1.2s infinite; }
+  @keyframes denyut { 0%,100% { box-shadow: 0 0 0 0 rgba(220,38,38,.5); } 50% { box-shadow: 0 0 0 8px rgba(220,38,38,0); } }
+  #stTeks { font-weight: 600; }
+  #sementara { color: #64748b; font-style: italic; min-height: 1.3em; font-size: .9rem; margin: 4px 2px 8px; }
+  textarea { width: 100%; min-height: 46vh; border: 1px solid #cbd5e1; border-radius: 12px; padding: 12px; font-size: 1rem; line-height: 1.5; resize: vertical; }
+  .tombol { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  button { border: 0; border-radius: 12px; padding: 14px 10px; font-size: 1rem; font-weight: 600; cursor: pointer; }
+  #btnMulai { background: #dc2626; color: #fff; }
+  #btnPoin { background: #e2e8f0; color: #0b2545; }
+  #btnKirim { background: #16a34a; color: #fff; grid-column: 1 / -1; }
+  #btnHapus { background: transparent; color: #64748b; grid-column: 1 / -1; padding: 6px; font-weight: 500; font-size: .9rem; }
+  button:disabled { opacity: .5; }
+  .hint { font-size: .82rem; color: #475569; line-height: 1.45; margin-top: 10px; }
+  .galat { background: #fef2f2; color: #991b1b; border-radius: 10px; padding: 10px; margin-bottom: 10px; display: none; }
+</style>
+</head>
+<body>
+<header><b>Dikte poin notulen</b><small>Mikrofon tetap menyala sampai Anda menekan Jeda atau Kirim</small></header>
+<main>
+  <div class="galat" id="galat"></div>
+  <div class="status" id="status"><span class="titik"></span><span id="stTeks">Siap. Tekan "Mulai dikte".</span></div>
+  <div id="sementara"></div>
+  <textarea id="teks" placeholder="Poin yang Anda ucapkan muncul di sini. Satu baris = satu poin. Anda bisa mengedit teks ini sebelum dikirim."></textarea>
+  <div class="tombol">
+    <button type="button" id="btnMulai">● Mulai dikte</button>
+    <button type="button" id="btnPoin">＋ Poin baru</button>
+    <button type="button" id="btnKirim">Kirim ke Osi &amp; tutup</button>
+    <button type="button" id="btnHapus">Kosongkan teks</button>
+  </div>
+  <div class="hint">
+    • Bicara terus; jeda sebentar tidak memutus rekaman.<br>
+    • Ucapkan <b>"poin berikutnya"</b> atau tekan <b>Poin baru</b> untuk memulai poin baru. Ucapan yang diawali <b>"keputusan"</b> atau <b>"tindak lanjut"</b> otomatis menjadi poin baru.<br>
+    • Teks tersimpan di perangkat ini, jadi tidak hilang bila jendela tertutup tidak sengaja.<br>
+    • Di HP Android mungkin terdengar bunyi singkat sesekali saat mikrofon tersambung ulang; itu normal.
+  </div>
+</main>
+<script>
+(function () {
+  'use strict';
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var KUNCI = 'siar_dikte_notulen';
+  var $ = function (id) { return document.getElementById(id); };
+  var ta = $('teks'), rec = null, aktif = false, kunciLayar = null, gagalBeruntun = 0;
+
+  try { ta.value = localStorage.getItem(KUNCI) || ''; } catch (e) {}
+  function simpan() { try { localStorage.setItem(KUNCI, ta.value); } catch (e) {} }
+  ta.addEventListener('input', simpan);
+
+  function galat(t) { var g = $('galat'); g.textContent = t; g.style.display = t ? 'block' : 'none'; }
+  function status() {
+    $('status').classList.toggle('aktif', aktif);
+    $('stTeks').textContent = aktif ? 'Mendengarkan... (tekan Jeda untuk berhenti)' : 'Dijeda. Tekan "Lanjut dikte" untuk melanjutkan.';
+    $('btnMulai').textContent = aktif ? '❚❚ Jeda' : (ta.value.trim() ? '● Lanjut dikte' : '● Mulai dikte');
+  }
+  function barisBaru() {
+    var v = ta.value.replace(/[ \t]+$/, '');
+    if (v && !/\n$/.test(v)) v += '\n';
+    ta.value = v; simpan(); ta.scrollTop = ta.scrollHeight;
+  }
+  var RE_PISAH = /\b(?:poin berikutnya|poin selanjutnya|poin baru|baris baru)\b[,.]?/i;
+  var RE_AWAL_BARU = /^(?:keputusan|kesepakatan|disepakati|diputuskan|tindak ?lanjut|tempat|pimpinan|peserta|tanggal|jam mulai)\b/i;
+  function tambah(teks) {
+    teks = String(teks || '').replace(/\s+/g, ' ').trim();
+    if (!teks) return;
+    var bagian = teks.split(RE_PISAH);
+    bagian.forEach(function (b, i) {
+      b = b.trim();
+      if (i > 0) barisBaru();
+      if (!b) return;
+      if (RE_AWAL_BARU.test(b)) barisBaru();
+      var v = ta.value, akhir = v.split('\n').pop();
+      ta.value = v + (akhir ? ' ' : '') + b;
+    });
+    simpan(); ta.scrollTop = ta.scrollHeight;
+  }
+
+  function mulaiRec() {
+    if (!SR) { galat('Browser ini tidak mendukung pengenalan suara. Buka halaman ini di Google Chrome.'); return; }
+    rec = new SR();
+    rec.lang = 'id-ID'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
+    rec.onresult = function (e) {
+      var sem = '';
+      for (var i = e.resultIndex; i < e.results.length; i++) {
+        if (e.results[i].isFinal) tambah(e.results[i][0].transcript);
+        else sem += e.results[i][0].transcript;
+      }
+      $('sementara').textContent = sem ? '"' + sem + '"' : '';
+      gagalBeruntun = 0;
+    };
+    rec.onerror = function (e) {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { aktif = false; galat('Izin mikrofon ditolak. Izinkan mikrofon untuk halaman ini di pengaturan Chrome, lalu tekan Mulai lagi.'); status(); }
+      else if (e.error === 'network') { gagalBeruntun++; galat('Koneksi internet terputus. Mencoba menyambung lagi...'); }
+      else if (e.error === 'audio-capture') { aktif = false; galat('Mikrofon sedang dipakai aplikasi lain.'); status(); }
+      // 'no-speech' dan 'aborted' diabaikan: rekaman disambung ulang otomatis
+    };
+    rec.onend = function () {
+      $('sementara').textContent = '';
+      if (!aktif) return;
+      if (gagalBeruntun > 8) { aktif = false; status(); galat('Pengenalan suara gagal berkali-kali. Periksa internet lalu tekan Lanjut dikte.'); return; }
+      // Chrome menghentikan pengenalan suara setelah hening atau ±1 menit: sambung ulang agar tidak terputus
+      setTimeout(function () { if (aktif) { try { rec.start(); } catch (e) { mulaiRec(); } } }, gagalBeruntun ? 800 : 150);
+    };
+    try { rec.start(); } catch (e) {}
+  }
+  function kunciLayarNyala() {
+    try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (k) { kunciLayar = k; }).catch(function () {}); } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && aktif) kunciLayarNyala(); });
+
+  $('btnMulai').onclick = function () {
+    galat('');
+    if (aktif) {
+      aktif = false; try { rec && rec.stop(); } catch (e) {}
+      try { kunciLayar && kunciLayar.release(); } catch (e) {}
+    } else {
+      aktif = true; gagalBeruntun = 0;
+      if (ta.value.trim()) barisBaru();
+      mulaiRec(); kunciLayarNyala();
+    }
+    status();
+  };
+  $('btnPoin').onclick = function () { barisBaru(); ta.focus(); };
+  $('btnHapus').onclick = function () { if (!ta.value.trim() || confirm('Kosongkan semua teks dikte?')) { ta.value = ''; simpan(); status(); } };
+  $('btnKirim').onclick = function () {
+    var isi = ta.value.trim();
+    if (!isi) { galat('Belum ada teks untuk dikirim.'); return; }
+    aktif = false; try { rec && rec.stop(); } catch (e) {}
+    if (!window.opener || window.opener.closed) {
+      galat('Jendela SIAR tidak ditemukan. Salin teks ini, lalu tempel di kolom ketik Osi.');
+      try { ta.select(); } catch (e) {}
+      status(); return;
+    }
+    window.opener.postMessage({ type: 'OSI_DIKTE_HASIL', teks: isi }, '*');
+    ta.value = ''; simpan();
+    $('stTeks').textContent = 'Terkirim ke Osi. Jendela ini akan ditutup.';
+    setTimeout(function () { window.close(); }, 700);
+  };
+  status();
+  // langsung mulai bila dibuka dari tombol Osi
+  if (/[?&]mulai=1/.test(location.search) && SR) $('btnMulai').click();
+})();
+</script>
+</body>
+</html>
