@@ -676,18 +676,31 @@ var NTL = (function () {
   // ---------- unggah rekaman: transkrip Whisper di perangkat (transformers.js, Web Worker) ----------
   var TJS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
   var KODE_WORKER = [
-    "import { pipeline, env } from '" + TJS + "';",
-    "env.allowLocalModels = false;",
-    "let asr = null, nama = '';",
+    "let pipeline = null, env = null, asr = null, nama = '';",
+    "async function muatPustaka(host) {",
+    "  if (pipeline) return;",
+    "  let T;",
+    "  try { T = await import('" + TJS + "'); }",
+    "  catch (e) { throw new Error('[pustaka] ' + ((e && e.message) || e)); }",
+    "  pipeline = T.pipeline; env = T.env;",
+    "  env.allowLocalModels = false;",
+    "  try { env.backends.onnx.wasm.numThreads = 1; } catch (e) {}",
+    "  if (host) env.remoteHost = host;",
+    "}",
     "async function siapkan(model, gpu) {",
     "  const opsi = (pakaiGpu) => ({ device: pakaiGpu ? 'webgpu' : 'wasm', dtype: pakaiGpu ? { encoder_model: 'fp32', decoder_model_merged: 'q4' } : 'q8',",
     "    progress_callback: (p) => { if (p.status === 'progress') self.postMessage({ type: 'unduh', file: p.file, loaded: p.loaded, total: p.total }); } });",
     "  try { return await pipeline('automatic-speech-recognition', model, opsi(gpu)); }",
-    "  catch (e) { if (!gpu) throw e; return await pipeline('automatic-speech-recognition', model, opsi(false)); }",
+    "  catch (e) {",
+    "    if (gpu) { try { return await pipeline('automatic-speech-recognition', model, opsi(false)); } catch (e2) { e = e2; } }",
+    "    throw new Error('[model] ' + ((e && e.message) || e));",
+    "  }",
     "}",
     "self.onmessage = async (e) => {",
     "  const m = e.data;",
     "  try {",
+    "    self.postMessage({ type: 'tahap', teks: 'Memuat pustaka pengenal suara...' });",
+    "    await muatPustaka(m.host);",
     "    if (!asr || nama !== m.model) { self.postMessage({ type: 'tahap', teks: 'Menyiapkan model pengenal suara...' }); asr = await siapkan(m.model, m.gpu); nama = m.model; }",
     "    const SR = 16000, DETIK = 600, PJG = DETIK * SR, audio = m.audio, n = Math.max(1, Math.ceil(audio.length / PJG));",
     "    for (let i = 0; i < n; i++) {",
@@ -761,8 +774,12 @@ var NTL = (function () {
     ['f_judul', 'f_tgl', 'f_tempat', 'f_pimpinan', 'f_peserta', 'f_bahasa', 'f_mode', 'f_model', 'f_jam'].forEach(function (i) { $(i).disabled = true; });
     $('btnProses').disabled = true; $('boxProgres').classList.remove('hidden'); $('boxLive').classList.remove('hidden');
     $('tabRekam').disabled = true; langkah(2);
-    progres('Membaca rekaman...', null, 'Biarkan halaman ini tetap terbuka.');
-    bacaAudio(F.file).then(function (a) {
+    progres('Memeriksa koneksi ke server model...', null, 'Biarkan halaman ini tetap terbuka.');
+    cekKoneksi($('f_model').value).then(function (host) {
+      F.host = host;
+      progres('Membaca rekaman...', null, host ? 'Memakai server cermin model (hf-mirror.com).' : 'Biarkan halaman ini tetap terbuka.');
+      return bacaAudio(F.file);
+    }).then(function (a) {
       F.durasi = a.detik; F.t0 = Date.now();
       if (a.detik > 3 * 3600) throw new Error('Rekaman lebih dari 3 jam. Potong menjadi beberapa bagian.');
       progres('Rekaman ' + fmt(a.detik * 1000) + ' siap diproses', 0);
@@ -800,8 +817,25 @@ var NTL = (function () {
       };
       w.onerror = function (e) { gagalFile((e && e.message) || 'Pustaka pengenal suara gagal dimuat. Periksa koneksi internet.'); };
       var salin = a.data;
-      w.postMessage({ audio: salin, model: $('f_model').value, bahasa: $('f_bahasa').value === 'en-US' ? 'en' : 'id', gpu: !!navigator.gpu }, [salin.buffer]);
+      w.postMessage({ audio: salin, model: $('f_model').value, bahasa: $('f_bahasa').value === 'en-US' ? 'en' : 'id', gpu: !!navigator.gpu, host: F.host || '' }, [salin.buffer]);
     }).catch(function (e) { gagalFile(e && e.message ? e.message : String(e)); });
+  }
+  // Pastikan pustaka (jsDelivr) dan model (Hugging Face) bisa dijangkau; bila Hugging Face diblokir jaringan, pakai cermin
+  function cobaAmbil(url) {
+    var c = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (c) c.abort(); }, 15000);
+    return fetch(url, { mode: 'cors', cache: 'no-store', signal: c ? c.signal : undefined }).then(function (r) { clearTimeout(t); if (!r.ok) throw new Error('HTTP ' + r.status); return true; })
+      .catch(function (e) { clearTimeout(t); throw e; });
+  }
+  function cekKoneksi(model) {
+    return cobaAmbil(TJS + '/package.json').catch(function (e) {
+      throw new Error('[pustaka] cdn.jsdelivr.net tidak dapat dijangkau (' + ((e && e.message) || e) + ')');
+    }).then(function () {
+      return cobaAmbil('https://huggingface.co/' + model + '/resolve/main/config.json').then(function () { return ''; }, function (e1) {
+        return cobaAmbil('https://hf-mirror.com/' + model + '/resolve/main/config.json').then(function () { return 'https://hf-mirror.com/'; }, function () {
+          throw new Error('[model] huggingface.co tidak dapat dijangkau (' + ((e1 && e1.message) || e1) + ')');
+        });
+      });
+    });
   }
   function selesaiFile() {
     S.accMs = Math.round(F.durasi * 1000);
@@ -814,11 +848,13 @@ var NTL = (function () {
   }
   function gagalFile(pesan) {
     if (F.worker) { try { F.worker.terminate(); } catch (e) {} F.worker = null; }
-    var m = String(pesan || '');
+    var asli = String(pesan || ''), m = asli;
     if (/decode|Unable to decode|EncodingError/i.test(m)) m = 'Format rekaman tidak dapat dibaca browser ini. Ubah ke MP3 atau M4A lalu coba lagi.';
-    else if (/fetch|network|Failed to load|import/i.test(m)) m = 'Model atau pustaka tidak dapat diunduh. Periksa koneksi internet (diperlukan sekali saat pertama).';
-    else if (/memory|allocation|RangeError/i.test(m)) m = 'Memori perangkat tidak cukup. Coba kualitas "Cepat", tutup aplikasi lain, atau pakai laptop.';
-    progres('Gagal: ' + m, 0, '');
+    else if (/^\[pustaka\]/.test(m)) m = 'Pustaka pengenal suara (cdn.jsdelivr.net) tidak dapat dimuat. Coba jaringan lain (Wi-Fi kantor) atau buka di Chrome biasa, bukan dari dalam WhatsApp.';
+    else if (/^\[model\]/.test(m) && /fetch|network|HTTP|abort|tidak dapat dijangkau/i.test(m)) m = 'File model (huggingface.co) tidak dapat diunduh dari jaringan ini. Coba Wi-Fi lain, atau matikan penghemat data/VPN.';
+    else if (/memory|allocation|RangeError|Array buffer/i.test(m)) m = 'Memori perangkat tidak cukup untuk rekaman sepanjang ini. Pakai laptop, atau potong rekaman menjadi bagian 20–30 menit.';
+    else if (/Dibatalkan/.test(m)) m = 'Dibatalkan.';
+    progres('Gagal: ' + m, 0, asli && asli !== m ? 'Rincian teknis: ' + asli.slice(0, 300) : '');
     S.state = 'idle'; S.dariFile = false;
     ['f_judul', 'f_tgl', 'f_tempat', 'f_pimpinan', 'f_peserta', 'f_bahasa', 'f_mode', 'f_model', 'f_jam'].forEach(function (i) { $(i).disabled = false; });
     $('btnProses').disabled = !F.file; $('tabRekam').disabled = false;
