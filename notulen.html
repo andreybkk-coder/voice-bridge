@@ -88,6 +88,7 @@
         <div class="col-12"><div class="lbl">Peserta (pisahkan dengan koma, opsional)</div><input id="f_peserta" class="form-control" maxlength="600" placeholder="Nama 1, Nama 2, ..."></div>
         <div class="col-12"><div class="lbl">Bahasa percakapan</div>
           <select id="f_bahasa" class="form-select"><option value="id-ID">Bahasa Indonesia</option><option value="en-US">English</option></select></div>
+        <div class="col-12"><label class="form-check small mb-0"><input type="checkbox" class="form-check-input" id="f_rapi" checked> <b>Rapikan bahasa otomatis</b> <span class="text-muted">(kata lisan → baku, istilah, angka &amp; jam, gaya notulen)</span></label></div>
         <div class="col-12"><div class="lbl">Mode</div><select id="f_mode" class="form-select"><option value="stt">Transkrip saja (disarankan di HP)</option><option value="rek">Transkrip + rekaman suara</option></select><div class="small text-muted mt-1">Di banyak HP Android, mikrofon tidak bisa dipakai perekam suara dan transkrip sekaligus, sehingga transkrip kosong. Pilih <b>Transkrip saja</b> agar transkrip terisi.</div></div>
       </div>
     </div>
@@ -434,12 +435,109 @@ var NTL = (function () {
   var RE_PIC = /\b((?:[Bb]apak|[Ii]bu|[Pp]ak|[Bb]u|[Ss]dr\.?|[Ss]audara|[Ss]audari|[Dd]r\.?|[Dd]rg\.?)\s+[A-Z][\w.]*(?:\s+[A-Z][\w.]*)?|(?:[Kk]epala|[Kk]etua|[Kk]oordinator|[Tt]im|[Ss]eksi|[Bb]agian)\s+[A-Za-z][\w.]*(?:\s+[a-z]{3,}(?=[\s,.]|$))?)/;
 
   // membersihkan transkrip: kata pengisi, kata berulang, spasi
+
+  // ---------- perapian bahasa (aturan di perangkat, tanpa AI) ----------
+  var BAKU = {
+    'udah': 'sudah', 'udh': 'sudah', 'dah': 'sudah', 'belom': 'belum', 'blm': 'belum',
+    'nggak': 'tidak', 'ngga': 'tidak', 'enggak': 'tidak', 'engga': 'tidak', 'gak': 'tidak', 'ga': 'tidak', 'tdk': 'tidak',
+    'gimana': 'bagaimana', 'kayak': 'seperti', 'kalo': 'kalau', 'aja': 'saja', 'doang': 'saja', 'cuma': 'hanya', 'cuman': 'hanya',
+    'banget': 'sekali', 'bikin': 'membuat', 'pake': 'pakai', 'tau': 'tahu', 'ntar': 'nanti', 'dapet': 'dapat', 'bilang': 'mengatakan',
+    'gitu': 'begitu', 'gini': 'begini', 'biar': 'agar', 'soalnya': 'karena', 'makanya': 'oleh karena itu', 'trus': 'lalu',
+    'tapi': 'tetapi', 'emang': 'memang', 'sampe': 'sampai', 'ama': 'dengan', 'sama-sama': 'sama-sama', 'nyampe': 'sampai',
+    'ngecek': 'mengecek', 'ngurus': 'mengurus', 'ngasih': 'memberikan', 'nyiapin': 'menyiapkan', 'nyiapkan': 'menyiapkan',
+    'ngumpulin': 'mengumpulkan', 'ngelaporin': 'melaporkan', 'laporin': 'laporkan', 'ngirim': 'mengirim', 'bikinin': 'buatkan',
+    'pengen': 'ingin', 'ketemu': 'bertemu', 'ketemuan': 'pertemuan', 'nelpon': 'menelepon', 'ditelpon': 'ditelepon', 'pingin': 'ingin', 'mesti': 'harus', 'gede': 'besar', 'dikit': 'sedikit', 'kemaren': 'kemarin', 'kmrn': 'kemarin',
+    'besok-besok': 'ke depan', 'lg': 'lagi', 'yg': 'yang', 'dgn': 'dengan', 'utk': 'untuk', 'krn': 'karena', 'sdh': 'sudah', 'jg': 'juga'
+  };
+  var ISTILAH = [
+    [/\bp\s*(?:tiga|3)\s*k\b/gi, 'P3K'], [/\be[\s-]?health[\s-]?book\b/gi, 'e-Health Book'], [/\bhealth\s*book\b/gi, 'Health Book'],
+    [/\bsertifikat\s+sanitasi\b/gi, 'sertifikat sanitasi'], [/\bnataru\b/gi, 'Nataru'], [/\bwilker\b/gi, 'Wilker'],
+    [/\b(sscec|sscc|ksop|kkp|bkk|pnbp|phqc|cop|ihr|prl|abk|apd|imo|rsud|upt|uptd|ppkp|kkm|bbm|wib|wita|wit|ppid|sop|ham|nik|nip)\b/gi, function (m) { return m.toUpperCase(); }],
+    [/\bsinkarkes\b/gi, 'SINKARKES'], [/\bsiar\b/gi, 'SIAR'], [/\bosi\b/gi, 'Osi'], [/\bpelni\b/gi, 'Pelni'], [/\bpuskesmas\b/gi, 'Puskesmas'],
+    [/\bdinkes\b/gi, 'Dinkes'], [/\bkemenkes\b/gi, 'Kemenkes'], [/\bbasarnas\b/gi, 'Basarnas'], [/\bbpbd\b/gi, 'BPBD'], [/\bwhatsapp\b|\bwa\b(?=\s+(?:grup|group))/gi, 'WhatsApp'],
+    [/\bgt\s+(\d)/gi, 'GT $1'], [/\bkm\.?\s+(?=[a-z])/gi, 'KM '], [/\bklm\.?\s+(?=[a-z])/gi, 'KLM '], [/\bmv\.?\s+(?=[a-z])/gi, 'MV ']
+  ];
+  var BULAN_RE = /\b(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember)\b/gi;
+  // kata kerja me- -> di- untuk mengubah "kita akan membuka posko" menjadi "posko akan dibuka"
+  var PASIF = {
+    membuka: 'dibuka', menyiapkan: 'disiapkan', mempersiapkan: 'dipersiapkan', melakukan: 'dilakukan', memeriksa: 'diperiksa', melaporkan: 'dilaporkan',
+    mengirim: 'dikirim', mengirimkan: 'dikirimkan', membuat: 'dibuat', menyusun: 'disusun', mengecek: 'dicek', memastikan: 'dipastikan',
+    mengoordinasikan: 'dikoordinasikan', mengkoordinasikan: 'dikoordinasikan', menindaklanjuti: 'ditindaklanjuti', menerbitkan: 'diterbitkan',
+    mengumumkan: 'diumumkan', membagi: 'dibagi', membagikan: 'dibagikan', menambah: 'ditambah', menambahkan: 'ditambahkan', mengurus: 'diurus',
+    menyampaikan: 'disampaikan', mengajukan: 'diajukan', memperbaiki: 'diperbaiki', membersihkan: 'dibersihkan', memasang: 'dipasang',
+    menyediakan: 'disediakan', mengadakan: 'diadakan', melaksanakan: 'dilaksanakan', menjadwalkan: 'dijadwalkan', mengevaluasi: 'dievaluasi',
+    meningkatkan: 'ditingkatkan', memperketat: 'diperketat', menggunakan: 'digunakan', mengisi: 'diisi', mengumpulkan: 'dikumpulkan',
+    merekap: 'direkap', mencatat: 'dicatat', mengawasi: 'diawasi', menghubungi: 'dihubungi', memberikan: 'diberikan', menyerahkan: 'diserahkan',
+    mengganti: 'diganti', menutup: 'ditutup', menjaga: 'dijaga', mengatur: 'diatur', menetapkan: 'ditetapkan', memantau: 'dipantau',
+    menyosialisasikan: 'disosialisasikan', mensosialisasikan: 'disosialisasikan', melengkapi: 'dilengkapi', memperbarui: 'diperbarui',
+    mengoptimalkan: 'dioptimalkan', mengusulkan: 'diusulkan', membahas: 'dibahas', menyelesaikan: 'diselesaikan', mengirimkannya: 'dikirimkan',
+    mendata: 'didata', mendokumentasikan: 'didokumentasikan', mengarsipkan: 'diarsipkan', menempatkan: 'ditempatkan', menurunkan: 'diturunkan',
+    menaikkan: 'dinaikkan', mengecat: 'dicat', menyemprot: 'disemprot', menguras: 'dikuras', memberantas: 'diberantas', mengambil: 'diambil'
+  };
+  var RE_PENANDA = /\s(?=(?:di|ke|dari|pada|mulai|tanggal|besok|lusa|paling lambat|sebelum|setelah|sesudah|setiap|tiap|dengan|untuk|agar|supaya|karena|oleh|sampai|hingga|selama|dalam|bersama|minggu|bulan|tahun|hari)\b)/i;
+  function pasifkan(kal) {
+    var m = /^(?:kita|kami|kita semua|kami semua|tim kita)\s+(?:(akan|harus|perlu|wajib|segera|sudah|telah|mau|ingin|bisa|dapat|tetap|masih|juga)\s+)?(?:(?:segera|juga|tetap)\s+)?([a-z]+)\s+(.+?)([.!?]?)$/i.exec(kal);
+    if (!m) return kal;
+    var di = PASIF[m[2].toLowerCase()]; if (!di) return kal;
+    var sisa = m[3], cut = sisa.search(RE_PENANDA), obj = cut > 0 ? sisa.slice(0, cut) : sisa, ket = cut > 0 ? sisa.slice(cut) : '';
+    if (!obj || obj.split(/\s+/).length > 8) return kal;
+    var bantu = { mau: 'akan', ingin: 'akan', segera: 'segera' }[(m[1] || '').toLowerCase()] || (m[1] || '').toLowerCase();
+    return obj + ' ' + (bantu ? bantu + ' ' : '') + di + ket + m[4];
+  }
+  function rapikan(t) {
+    t = String(t || '');
+    if (!t.trim()) return t.trim();
+    // partikel lisan
+    t = t.replace(/\s*\b(sih|dong|deh|nih|tuh|lho|loh|kok|kan|ya kan|gitu loh|gitu ya)\b(?=[\s,.?!]|$)/gi, '');
+    // kata lisan -> baku (pertahankan huruf kapital awal)
+    t = t.replace(/\b[a-z][a-z-]*\b/gi, function (w) {
+      var b = BAKU[w.toLowerCase()]; if (!b) return w;
+      return /^[A-Z]/.test(w) ? b.charAt(0).toUpperCase() + b.slice(1) : b;
+    });
+    // angka, waktu, uang
+    t = t.replace(/(\d+(?:[.,]\d+)?)\s*persen\b/gi, '$1%')
+      .replace(/\b(?:jam|pukul)\s+setengah\s+(\d{1,2})\b/gi, function (m, j) { return 'pukul ' + ('0' + ((+j + 23) % 24)).slice(-2) + '.30'; })
+      .replace(/\b(?:jam|pukul)\s+(\d{1,2})(?:[.:](\d{2})|\s+lewat\s+(\d{1,2})(?:\s+menit)?)?\b(?!\s*(?:jam|menit|hari))/gi, function (m, j, mm, lw) {
+        if (+j > 24) return m;
+        return 'pukul ' + ('0' + j).slice(-2) + '.' + ('0' + (mm || lw || '0')).slice(-2);
+      })
+      .replace(/\brp\.?\s*(\d+)\s*(ribu|juta|miliar)?\b/gi, function (m, n, sat) { return 'Rp' + n + (sat ? ' ' + sat.toLowerCase() : ''); })
+      .replace(/\b(\d+)\s+ribu\s+rupiah\b/gi, 'Rp$1.000').replace(/\b(\d+)\s+(juta|miliar)\s+rupiah\b/gi, 'Rp$1 $2');
+    t = t.replace(/\b(koordinasi|berkoordinasi|kerja sama|bekerja sama|berbicara|bicara|rapat|bertemu|komunikasi|berkomunikasi|konfirmasi)\s+sama\b/gi, '$1 dengan');
+    // istilah, bulan, hari, gelar/sapaan
+    ISTILAH.forEach(function (r) { t = t.replace(r[0], r[1]); });
+    // nama kapal setelah KM/KLM/MV: huruf kapital tiap kata (sampai 3 kata)
+    var HENTI = /^(masuk|tiba|keluar|berangkat|sandar|dengan|di|ke|dari|yang|dan|pada|sudah|akan|belum|tidak|harus|milik|agen|ini|itu|untuk|telah|sedang|masih|nanti|kemarin|besok|hari|tanggal|pukul)$/i;
+    t = t.replace(/\b(KM|KLM|MV|MT|TB|LCT|KMP)\s+([a-z][a-z0-9]*(?:\s+[a-z0-9][a-z0-9]*){0,2})/g, function (m, pf, nm) {
+      var w = nm.split(/\s+/), out = [];
+      for (var i = 0; i < w.length; i++) { if (HENTI.test(w[i])) break; out.push(w[i].charAt(0).toUpperCase() + w[i].slice(1)); }
+      return pf + ' ' + out.concat(w.slice(out.length)).join(' ');
+    });
+    t = t.replace(BULAN_RE, function (b) { return b.charAt(0).toUpperCase() + b.slice(1).toLowerCase(); })
+      .replace(/\b(senin|selasa|rabu|kamis|jumat|sabtu)\b/gi, function (b) { return b.charAt(0).toUpperCase() + b.slice(1).toLowerCase(); })
+      .replace(/\bhari\s+minggu\b/gi, 'hari Minggu')
+      .replace(/\b(pak|bu|bapak|ibu|saudara|saudari|kapten|nakhoda)\s+([a-z])/g, function (m, s, h) { return s + ' ' + h.toUpperCase(); })
+      .replace(/\b(?:dokter|dr)\.?\s+([a-z])/gi, function (m, h) { return 'dr. ' + h.toUpperCase(); });
+    // koma sebelum kata penghubung pertentangan, setelah kata transisi di awal kalimat
+    t = t.replace(/([^,\s])\s+(tetapi|namun|melainkan|padahal)\b/gi, '$1, $2')
+      .replace(/(^|[.!?]\s+)(selain itu|oleh karena itu|oleh sebab itu|namun|kemudian|selanjutnya|akan tetapi|dengan demikian|untuk itu|sementara itu)\s+(?!,)/gi, '$1$2, ');
+    // kalimat "kita akan membuka ..." -> gaya notulen (pasif)
+    t = t.split(/(?<=[.!?])\s+/).map(function (k) { return pasifkan(k.trim()); }).join(' ');
+    // spasi, tanda baca, huruf kapital awal kalimat
+    t = t.replace(/\s+([,.?!%])/g, '$1').replace(/,{2,}/g, ',').replace(/,(?=[A-Za-z])/g, ', ').replace(/\s{2,}/g, ' ').trim()
+      .replace(/\.\s+(\d)/g, '. $1').replace(/(\d)\.\s+(\d{2})\b/g, '$1.$2');
+    t = t.replace(/(^|[.!?]\s+)([a-z])(?!r\.\s)/g, function (m, a, h) { return a + h.toUpperCase(); });
+    return t;
+  }
   function bersih(t) {
     return String(t || '')
       .replace(/\b(e+h*|e+m+|hm+|ehm+|emm+|anu|apa namanya|apa ya|gimana ya)\b[,.]?\s*/gi, '')
       .replace(/\b(\w+)((?:\s+\1\b)+)/gi, function (m, w, ul) { var n = ul.trim().split(/\s+/).length; return (n >= 2 || STOP.indexOf(w.toLowerCase()) >= 0) ? w : m; })
       .replace(/\s+([,.?!])/g, '$1').replace(/([,.?!]){2,}/g, '$1').replace(/\s+/g, ' ').trim();
   }
+  function bersihRapi(t) { return rapi() ? rapikan(bersih(t)) : bersih(t); }
+  function rapi() { var c = document.getElementById('f_rapi'); return (!c || c.checked) && (document.getElementById('f_bahasa') || {}).value !== 'en-US'; }
+  function rp(t) { return rapi() ? rapikan(t) : t; }
   function kapital(t) { t = t.trim(); return t ? t.charAt(0).toUpperCase() + t.slice(1) : t; }
   function titik(t) { t = t.trim(); return /[.!?]$/.test(t) ? t : t + '.'; }
   function kalimat(teks) { return teks.split(/(?<=[.?!])\s+|\n+/).map(function (x) { return x.trim(); }).filter(function (x) { return x.split(/\s+/).length >= 3; }); }
@@ -457,15 +555,15 @@ var NTL = (function () {
     manual.split(/\n+/).forEach(function (b) {
       b = b.trim(); if (!b) return;
       var m;
-      if ((m = b.match(/^(?:keputusan|putusan|kesepakatan)\s*[:\-]\s*(.+)$/i))) putusan.push(titik(kapital(m[1])));
+      if ((m = b.match(/^(?:keputusan|putusan|kesepakatan)\s*[:\-]\s*(.+)$/i))) putusan.push(titik(kapital(rp(m[1]))));
       else if ((m = b.match(/^(?:tindak\s*lanjut|tl|aksi|action)\s*[:\-]\s*(.+)$/i))) {
         var bagian = m[1].split(/\s+[-–|]\s+/);
-        tindak.push({ tindakan: kapital(bagian[0]), pic: bagian[1] || '', tenggat: bagian[2] || '' });
-      } else catatan.push(b);
+        tindak.push({ tindakan: kapital(rp(bagian[0])), pic: rp(bagian[1] || ''), tenggat: rp(bagian[2] || '') });
+      } else catatan.push(rp(b));
     });
 
     var kal = [];
-    S.segs.forEach(function (s) { kalimat(bersih(s.text)).forEach(function (k) { kal.push({ t: s.t, k: k }); }); });
+    S.segs.forEach(function (s) { kalimat(bersihRapi(s.text)).forEach(function (k) { kal.push({ t: s.t, k: k }); }); });
     // transkrip tanpa tanda baca: pakai segmen utuh bila hampir tidak ada pemisah kalimat
     if (!kal.length) S.segs.forEach(function (s) { if (s.text.split(/\s+/).length >= 3) kal.push({ t: s.t, k: s.text }); });
 
@@ -476,7 +574,7 @@ var NTL = (function () {
         tindak.push({ tindakan: titik(kapital(o.k)), pic: pic ? kapital(pic) : '', tenggat: tg ? kapital(tg) : '' });
       }
     });
-    if (S.dikte && S.tindakDikte) tindak = S.tindakDikte.concat(tindak);
+    if (S.dikte && S.tindakDikte) tindak = S.tindakDikte.map(function (x) { return { tindakan: titik(kapital(rp(x.tindakan))), pic: rp(x.pic), tenggat: rp(x.tenggat) }; }).concat(tindak);
     putusan = uniq(putusan).slice(0, 12);
     tindak = tindak.filter(function (a, i) { return tindak.findIndex(function (b) { return b.tindakan === a.tindakan; }) === i; }).slice(0, 15);
 
@@ -498,18 +596,19 @@ var NTL = (function () {
     var par = [], cur = null;
     S.segs.forEach(function (s) {
       if (!cur || s.t - cur.t0 > (S.dariFile ? 120000 : 60000)) { cur = { t0: s.t, tx: [] }; par.push(cur); }
-      var b = bersih(s.text); if (b) cur.tx.push(b);
+      var b = bersihRapi(s.text); if (b) cur.tx.push(b);
     });
     var pembahasan = par.map(function (p) { return '[' + fmtMS(p.t0) + '] ' + titik(kapital(p.tx.join(' '))); }).join('\n\n');
     if (S.dikte) {
       // draf dari Osi: setiap poin yang diucapkan masuk utuh, tanpa penanda waktu
-      var semua = S.segs.map(function (s) { return titik(kapital(bersih(s.text) || s.text)); }).filter(Boolean);
+      var semua = S.segs.map(function (s) { return titik(kapital(bersihRapi(s.text) || s.text)); }).filter(Boolean);
       ringkasan = semua.slice(0, 30).map(function (x) { return '• ' + x; }).join('\n') || ringkasan;
       pembahasan = semua.map(function (x, i) { return (i + 1) + '. ' + x; }).join('\n');
     }
     if (catatan.length) pembahasan += (pembahasan ? '\n\n' : '') + 'Catatan:\n' + catatan.map(function (c) { return '- ' + c; }).join('\n');
 
     var mulaiD = S.mulai, akhirD = S.selesaiAt;
+    judul = rp(judul); tempat = rp(tempat); pim = rp(pim); pes = pes.map(rp);
     var pembukaan = 'Rapat "' + judul + '" dilaksanakan pada ' + hariTanggal(tgl) + (tempat ? ', bertempat di ' + tempat : '') +
       (S.dikte ? (mulaiD ? ', mulai pukul ' + jam(mulaiD) : '') : (mulaiD ? ', mulai pukul ' + jam(mulaiD) + ' sampai ' + jam(akhirD) : '') + ' (durasi ' + fmt(dur) + ')') +
       (pim ? ', dipimpin oleh ' + pim : '') + (pes.length ? ', dan dihadiri ' + pes.length + ' peserta: ' + pes.join(', ') : '') + '.';
@@ -1326,7 +1425,7 @@ var NTL = (function () {
 
   window.addEventListener('beforeunload', function (e) { if (!S.noWarn && S.state !== 'idle') { e.preventDefault(); e.returnValue = ''; } });
 
-  return { perkiraanMp3: perkiraanMp3, sumber: sumber, prosesImpor: prosesImpor, _urai: uraiTranskrip, prosesFile: prosesFile, batalFile: batalFile, _pilihFile: pilihFile, _KODE_WORKER: KODE_WORKER, utama: utama, jeda: jeda, selesai: selesai, tambahTL: tambahTL, hapusPad: hapusPad, unduhPdf: unduhPdf, unduhWord: unduhWord, unduhRekaman: unduhRekaman, baru: baru, tambahSegmen: tambahSegmen, _S: S, _susun: susun };
+  return { perkiraanMp3: perkiraanMp3, sumber: sumber, prosesImpor: prosesImpor, _urai: uraiTranskrip, _rapikan: rapikan, prosesFile: prosesFile, batalFile: batalFile, _pilihFile: pilihFile, _KODE_WORKER: KODE_WORKER, utama: utama, jeda: jeda, selesai: selesai, tambahTL: tambahTL, hapusPad: hapusPad, unduhPdf: unduhPdf, unduhWord: unduhWord, unduhRekaman: unduhRekaman, baru: baru, tambahSegmen: tambahSegmen, _S: S, _susun: susun };
 })();
 </script>
 </body>
