@@ -874,26 +874,103 @@ var NTL = (function () {
     if (sub != null) $('progSub').textContent = sub;
   }
   // audio -> Float32Array 16 kHz mono
+  // File kecil: didekode sekaligus. File besar (atau bila dekode sekaligus gagal): dibaca bertahap lewat pemutar
+  // audio yang dipercepat ke dalam AudioContext beresolusi tinggi, sehingga memori tidak meledak.
+  var BATAS_DEKODE = 35 * 1024 * 1024;
   function bacaAudio(file) {
+    function bertahap(e0) {
+      return bacaAudioPutar(file).catch(function (e1) {
+        throw new Error((e0 ? 'dekode: ' + e0 + ' | ' : '') + 'bertahap: ' + ((e1 && e1.message) || e1));
+      });
+    }
+    if (file.size > BATAS_DEKODE) return bertahap('');
+    return dekodeLangsung(file).catch(function (e) { return bertahap((e && e.message) || 'Unable to decode audio data'); });
+  }
+  function dekodeLangsung(file) {
     return file.arrayBuffer().then(function (buf) {
       var AC = window.AudioContext || window.webkitAudioContext, ctx;
       try { ctx = new AC({ sampleRate: 16000 }); } catch (e) { ctx = new AC(); }
-      return new Promise(function (ok, gagal) { ctx.decodeAudioData(buf, ok, gagal); }).then(function (ab) {
+      return new Promise(function (ok, gagal) { ctx.decodeAudioData(buf, ok, function (e) { gagal(e || new Error('Unable to decode audio data')); }); }).then(function (ab) {
         try { ctx.close(); } catch (e) {}
         var n = ab.length, mono = new Float32Array(n), ch = ab.numberOfChannels;
         for (var c = 0; c < ch; c++) { var d = ab.getChannelData(c); for (var i = 0; i < n; i++) mono[i] += d[i] / ch; }
         if (ab.sampleRate === 16000) return { data: mono, detik: ab.duration };
-        // sampel ulang sederhana bila browser tidak mendukung AudioContext 16 kHz
         var rasio = ab.sampleRate / 16000, m = Math.floor(n / rasio), out = new Float32Array(m);
         for (var j = 0; j < m; j++) out[j] = mono[Math.floor(j * rasio)];
         return { data: out, detik: ab.duration };
-      });
+      }, function (e) { try { ctx.close(); } catch (x) {} throw e; });
     });
+  }
+  var KODE_TANGKAP = "registerProcessor('siar-tangkap',class extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(16384);this.n=0;this.port.onmessage=()=>{if(this.n){this.port.postMessage(this.b.slice(0,this.n));this.n=0;}this.port.postMessage('habis');};}" +
+    "process(inp){var c=inp[0];if(c&&c.length){var L=c[0].length,k=c.length;for(var j=0;j<L;j++){var v=0;for(var q=0;q<k;q++)v+=c[q][j];this.b[this.n++]=v/k;if(this.n===this.b.length){this.port.postMessage(this.b);this.b=new Float32Array(16384);this.n=0;}}}return true;}})";
+  function bacaAudioPutar(file) {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC || !window.AudioWorkletNode) return Promise.reject(new Error('Browser ini tidak mendukung pembacaan bertahap. Gunakan Chrome atau Edge terbaru.'));
+    var ctx = null;
+    [12, 6, 3].some(function (k) { try { ctx = new AC({ sampleRate: 16000 * k }); return true; } catch (e) { ctx = null; return false; } });
+    if (!ctx) ctx = new AC();
+    var laju = Math.min(16, ctx.sampleRate / 16000);          // 1 detik rekaman = 16.000 sampel yang ditangkap
+    var url = URL.createObjectURL(file), el = document.createElement('audio'), potong = [], total = 0, node = null, src = null;
+    el.preload = 'auto'; el.src = url;
+    if ('preservesPitch' in el) el.preservesPitch = false; el.mozPreservesPitch = false; el.webkitPreservesPitch = false;
+    function bersihkan() {
+      try { el.pause(); } catch (e) {} try { if (src) src.disconnect(); if (node) node.disconnect(); } catch (e) {}
+      try { ctx.close(); } catch (e) {} el.removeAttribute('src'); try { el.load(); } catch (e) {} URL.revokeObjectURL(url);
+    }
+    function tunggu(ev, ms) {
+      return new Promise(function (ok, gagal) {
+        var t = setTimeout(function () { gagal(new Error('Waktu habis menunggu ' + ev)); }, ms);
+        el.addEventListener(ev, function () { clearTimeout(t); ok(); }, { once: true });
+        el.addEventListener('error', function () { clearTimeout(t); gagal(new Error('Unable to decode audio data (pemutar, kode ' + (el.error ? el.error.code : '?') + ')')); }, { once: true });
+      });
+    }
+    var modul = URL.createObjectURL(new Blob([KODE_TANGKAP], { type: 'text/javascript' }));
+    return ctx.audioWorklet.addModule(modul).then(function () {
+      URL.revokeObjectURL(modul);
+      return el.readyState >= 1 ? null : tunggu('loadedmetadata', 30000);
+    }).then(function () {
+      if (isFinite(el.duration) && el.duration > 0) return;
+      // rekaman dari MediaRecorder (webm) sering tidak menyimpan durasi: cari ujungnya dulu
+      var p = tunggu('durationchange', 60000); el.currentTime = 1e101;
+      return p.then(function () { el.currentTime = 0; });
+    }).then(function () {
+      var dur = el.duration;
+      if (isFinite(dur) && dur > 3 * 3600) throw new Error('Rekaman lebih dari 3 jam. Potong menjadi beberapa bagian.');
+      node = new AudioWorkletNode(ctx, 'siar-tangkap', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+      src = ctx.createMediaElementSource(el); src.connect(node); node.connect(ctx.destination);   // keluaran node sunyi
+      return new Promise(function (ok, gagal) {
+        var selesai = false, akhirT = -1, diam = 0;
+        node.port.onmessage = function (ev) {
+          if (ev.data === 'habis') { selesai = true; clearInterval(cek); kumpul(); return; }
+          potong.push(ev.data); total += ev.data.length;
+        };
+        function kumpul() {
+          var d = isFinite(el.duration) ? el.duration : total / 16000, n = Math.min(total, Math.round(d * 16000)) || total, out = new Float32Array(n), o = 0;
+          for (var i = 0; i < potong.length && o < n; i++) { var c = potong[i], m = Math.min(c.length, n - o); out.set(m === c.length ? c : c.subarray(0, m), o); o += m; }
+          potong = []; bersihkan(); ok({ data: out, detik: n / 16000 });
+        }
+        function habis() { if (selesai || habis.sudah) return; habis.sudah = true; setTimeout(function () { try { node.port.postMessage('kirim'); } catch (e) { kumpul(); } }, 400); }
+        el.addEventListener('ended', habis);
+        el.addEventListener('error', function () { clearInterval(cek); bersihkan(); gagal(new Error('Unable to decode audio data (pemutar, kode ' + (el.error ? el.error.code : '?') + ')')); });
+        var cek = setInterval(function () {
+          if (F.batal) { clearInterval(cek); bersihkan(); gagal(new Error('Dibatalkan.')); return; }
+          var t = el.currentTime, d = el.duration;
+          progres('Membaca rekaman (hemat memori)', isFinite(d) && d ? t / d * 100 : null, 'Sudah ' + fmt(t * 1000) + (isFinite(d) ? ' dari ' + fmt(d * 1000) : '') + '. Biarkan halaman ini tetap terbuka.');
+          if (Math.abs(t - akhirT) < 0.01) { if (++diam > 30) { clearInterval(cek); bersihkan(); gagal(new Error('Pemutaran rekaman macet. Unable to decode audio data')); } } else diam = 0;
+          akhirT = t;
+          if (el.ended) habis();
+        }, 1000);
+        ctx.resume().then(function () {
+          el.defaultPlaybackRate = laju; el.playbackRate = laju; el.muted = false;
+          return el.play();
+        }).then(function () { el.playbackRate = laju; }).catch(function (e) { clearInterval(cek); bersihkan(); gagal(e); });
+      });
+    }, function (e) { bersihkan(); throw e; });
   }
   function prosesFile() {
     if (!F.file) return;
     if (!$('f_judul').value.trim()) { $('f_judul').focus(); alert('Isi judul rapat terlebih dahulu.'); return; }
-    S.state = 'proses'; S.dariFile = true; S.segs = []; S.interim = '';
+    S.state = 'proses'; S.dariFile = true; S.segs = []; S.interim = ''; F.batal = false;
     ['f_judul', 'f_tgl', 'f_tempat', 'f_pimpinan', 'f_peserta', 'f_bahasa', 'f_mode', 'f_model', 'f_jam'].forEach(function (i) { $(i).disabled = true; });
     $('btnProses').disabled = true; $('boxProgres').classList.remove('hidden'); $('boxLive').classList.remove('hidden');
     $('tabRekam').disabled = true; langkah(2);
@@ -970,6 +1047,7 @@ var NTL = (function () {
     akhir();
   }
   function gagalFile(pesan) {
+    F.batal = true;
     if (F.worker) { try { F.worker.terminate(); } catch (e) {} F.worker = null; }
     var asli = String(pesan || ''), m = asli;
     if (/decode|Unable to decode|EncodingError/i.test(m)) m = 'Format rekaman tidak dapat dibaca browser ini. Ubah ke MP3 atau M4A lalu coba lagi.';
