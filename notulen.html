@@ -810,12 +810,18 @@ var NTL = (function () {
     "  try { env.backends.onnx.wasm.numThreads = 1; } catch (e) {}",
     "  if (host) env.remoteHost = host;",
     "}",
-    "async function siapkan(model, gpu) {",
+    "async function adaGpu() {",
+    "  try { if (!self.navigator || !navigator.gpu) return false; const ad = await navigator.gpu.requestAdapter(); return !!ad; } catch (e) { return false; }",
+    "}",
+    "async function siapkan(model, gpuMinta) {",
+    "  const gpu = gpuMinta && await adaGpu();",
+    "  self.postMessage({ type: 'mesin', gpu });",
     "  const opsi = (pakaiGpu) => ({ device: pakaiGpu ? 'webgpu' : 'wasm', dtype: pakaiGpu ? { encoder_model: 'fp32', decoder_model_merged: 'q4' } : 'q8',",
     "    progress_callback: (p) => { if (p.status === 'progress') self.postMessage({ type: 'unduh', file: p.file, loaded: p.loaded, total: p.total }); } });",
     "  try { return await pipeline('automatic-speech-recognition', model, opsi(gpu)); }",
     "  catch (e) {",
     "    if (gpu) { try { return await pipeline('automatic-speech-recognition', model, opsi(false)); } catch (e2) { e = e2; } }",
+    "    if (/backend|webgpu|GPU adapter/i.test(String((e && e.message) || e))) throw new Error('[ulangcpu] ' + ((e && e.message) || e));",
     "    throw new Error('[model] ' + ((e && e.message) || e));",
     "  }",
     "}",
@@ -825,8 +831,8 @@ var NTL = (function () {
     "    self.postMessage({ type: 'tahap', teks: 'Memuat pustaka pengenal suara...' });",
     "    await muatPustaka(m.host);",
     "    if (!asr || nama !== m.model) { self.postMessage({ type: 'tahap', teks: 'Menyiapkan model pengenal suara...' }); asr = await siapkan(m.model, m.gpu); nama = m.model; }",
-    "    const SR = 16000, DETIK = 600, PJG = DETIK * SR, audio = m.audio, n = Math.max(1, Math.ceil(audio.length / PJG));",
-    "    for (let i = 0; i < n; i++) {",
+    "    const SR = 16000, DETIK = 300, PJG = DETIK * SR, audio = m.audio, n = Math.max(1, Math.ceil(audio.length / PJG));",
+    "    for (let i = Math.min(m.mulai || 0, n); i < n; i++) {",
     "      self.postMessage({ type: 'mulaiBagian', i, n });",
     "      const potong = audio.subarray(i * PJG, Math.min(audio.length, (i + 1) * PJG));",
     "      const out = await asr(potong, { language: m.bahasa, task: 'transcribe', chunk_length_s: 29, stride_length_s: 5, return_timestamps: true });",
@@ -835,7 +841,11 @@ var NTL = (function () {
     "      self.postMessage({ type: 'bagian', i, n, chunks: ch });",
     "    }",
     "    self.postMessage({ type: 'selesai' });",
-    "  } catch (err) { self.postMessage({ type: 'galat', pesan: String((err && err.message) || err) }); }",
+    "  } catch (err) {",
+    "    const pesan = String((err && err.message) || err);",
+    "    if (/^\\[ulangcpu\\]/.test(pesan) && m.gpu) { self.postMessage({ type: 'ulangCpu', pesan, audio: m.audio }, [m.audio.buffer]); return; }",
+    "    self.postMessage({ type: 'galat', pesan: pesan.replace(/^\\[ulangcpu\\] /, '[model] ') });",
+    "  }",
     "};"
   ].join('\n');
   var F = { file: null, worker: null, t0: 0, durasi: 0 };
@@ -967,6 +977,37 @@ var NTL = (function () {
       });
     }, function (e) { bersihkan(); throw e; });
   }
+  // ---------- simpan progres transkrip (IndexedDB) agar bisa dilanjutkan bila gagal di tengah ----------
+  function kunciLanjut(f, model, bahasa) { return [f.name, f.size, f.lastModified, model, bahasa].join('|'); }
+  function lanjutDb() {
+    return new Promise(function (ok, gagal) {
+      if (!window.indexedDB) return gagal(new Error('IndexedDB tidak tersedia'));
+      var r = indexedDB.open('siar-notulen', 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore('lanjut', { keyPath: 'kunci' }); };
+      r.onsuccess = function () { ok(r.result); }; r.onerror = function () { gagal(r.error); };
+    });
+  }
+  function lanjutOp(mode, fn) {
+    return lanjutDb().then(function (db) {
+      return new Promise(function (ok, gagal) {
+        var tx = db.transaction('lanjut', mode), st = tx.objectStore('lanjut'), q = fn(st), hasil;
+        if (q) q.onsuccess = function () { hasil = q.result; };
+        tx.oncomplete = function () { db.close(); ok(hasil); }; tx.onerror = tx.onabort = function () { db.close(); gagal(tx.error); };
+      });
+    }).catch(function () { return null; });   // penyimpanan gagal (mis. kuota penuh) tidak boleh menghentikan proses
+  }
+  function lanjutAmbil(k) {
+    // buang progres yang lebih dari 7 hari
+    return lanjutOp('readwrite', function (st) {
+      var c = st.openCursor(); c.onsuccess = function () { var x = c.result; if (!x) return; if (Date.now() - (x.value.waktu || 0) > 7 * 864e5) x.delete(); x.continue(); };
+    }).then(function () { return lanjutOp('readonly', function (st) { return st.get(k); }); });
+  }
+  function lanjutSimpan(rec) { return lanjutOp('readwrite', function (st) { return st.put(rec); }); }
+  function lanjutHapus(k) { return k ? lanjutOp('readwrite', function (st) { return st.delete(k); }) : Promise.resolve(); }
+  function gpuBoleh() {
+    var off = false; try { off = localStorage.getItem('siar_notulen_tanpa_gpu') === '1'; } catch (e) {}
+    return !!navigator.gpu && !off;
+  }
   function prosesFile() {
     if (!F.file) return;
     if (!$('f_judul').value.trim()) { $('f_judul').focus(); alert('Isi judul rapat terlebih dahulu.'); return; }
@@ -977,12 +1018,34 @@ var NTL = (function () {
     progres('Memeriksa koneksi ke server model...', null, 'Biarkan halaman ini tetap terbuka.');
     cekKoneksi($('f_model').value).then(function (host) {
       F.host = host;
-      progres('Membaca rekaman...', null, host ? 'Memakai server cermin model (hf-mirror.com).' : 'Biarkan halaman ini tetap terbuka.');
-      return bacaAudio(F.file);
+      F.kunci = kunciLanjut(F.file, $('f_model').value, $('f_bahasa').value);
+      return lanjutAmbil(F.kunci).then(function (rec) {
+        if (rec && rec.audio && rec.selesai > 0 && rec.selesai < rec.n &&
+            confirm('Rekaman ini pernah diproses sampai bagian ' + rec.selesai + ' dari ' + rec.n + '.\n\nOK = lanjutkan dari bagian ' + (rec.selesai + 1) + '\nBatal = mulai dari awal')) {
+          progres('Memulihkan progres sebelumnya...', null, '');
+          return rec.audio.arrayBuffer().then(function (ab) {
+            var i16 = new Int16Array(ab), f = new Float32Array(i16.length);
+            for (var i = 0; i < i16.length; i++) f[i] = i16[i] / 32767;
+            S.segs = rec.segs || []; F.mulai = rec.selesai; F.rec = rec;
+            return { data: f, detik: rec.durasi };
+          });
+        }
+        F.mulai = 0; F.rec = null;
+        progres('Membaca rekaman...', null, host ? 'Memakai server cermin model (hf-mirror.com).' : 'Biarkan halaman ini tetap terbuka.');
+        return lanjutHapus(F.kunci).then(function () { return bacaAudio(F.file); }).then(function (a) {
+          // simpan audio hasil baca agar bila gagal di tengah tidak perlu dibaca ulang
+          var i16 = new Int16Array(a.data.length);
+          for (var i = 0; i < a.data.length; i++) { var v = a.data[i]; i16[i] = v > 1 ? 32767 : v < -1 ? -32767 : v * 32767; }
+          F.rec = { kunci: F.kunci, nama: F.file.name, durasi: a.detik, audio: new Blob([i16.buffer]), segs: [], selesai: 0,
+            n: Math.max(1, Math.ceil(a.data.length / (300 * 16000))), waktu: Date.now() };
+          return lanjutSimpan(F.rec).then(function () { return a; });
+        });
+      });
     }).then(function (a) {
       F.durasi = a.detik; F.t0 = Date.now();
       if (a.detik > 3 * 3600) throw new Error('Rekaman lebih dari 3 jam. Potong menjadi beberapa bagian.');
       progres('Rekaman ' + fmt(a.detik * 1000) + ' siap diproses', 0);
+      (function jalan(data, gpu) {
       var w;
       try { w = new Worker(URL.createObjectURL(new Blob([KODE_WORKER], { type: 'text/javascript' })), { type: 'module' }); }
       catch (e) { throw new Error('Browser ini belum mendukung pemrosesan di perangkat. Gunakan Chrome atau Edge terbaru.'); }
@@ -991,15 +1054,23 @@ var NTL = (function () {
       w.onmessage = function (ev) {
         var m = ev.data || {};
         if (m.type === 'tahap') progres(m.teks, null);
+        else if (m.type === 'mesin') progres(m.gpu ? 'Menyiapkan model (memakai kartu grafis)...' : 'Menyiapkan model (memakai prosesor/CPU)...', null);
+        else if (m.type === 'ulangCpu') {
+          // kartu grafis tidak bisa dipakai: ingat, lalu ulang dengan worker baru khusus CPU (state ONNX bersih)
+          try { localStorage.setItem('siar_notulen_tanpa_gpu', '1'); } catch (e) {}
+          w.terminate(); F.worker = null;
+          progres('Kartu grafis tidak tersedia, beralih ke prosesor (CPU)...', null);
+          jalan(m.audio, false);
+        }
         else if (m.type === 'unduh') {
           unduh[m.file] = { l: m.loaded || 0, t: m.total || 0 };
           var l = 0, t = 0; Object.keys(unduh).forEach(function (k) { l += unduh[k].l; t += unduh[k].t; });
           progres('Mengunduh model (sekali saja)', t ? l / t * 100 : null, ukuranMB(l) + (t ? ' dari ' + ukuranMB(t) : ''));
         } else if (m.type === 'mulaiBagian') {
-          var berjalan = (Date.now() - F.t0) / 1000;
+          var berjalan = (Date.now() - F.t0) / 1000, sdh = m.i - (F.mulai || 0);
           progres('Mentranskrip bagian ' + (m.i + 1) + ' dari ' + m.n, m.i / m.n * 100,
-            m.i > 0 ? 'Perkiraan sisa ' + Math.ceil(berjalan / m.i * (m.n - m.i) / 60) + ' menit' : 'Bagian pertama biasanya paling lama.');
-          if (m.i === 0) F.t0 = Date.now();
+            sdh > 0 ? 'Perkiraan sisa ' + Math.ceil(berjalan / sdh * (m.n - m.i) / 60) + ' menit' : (F.mulai ? 'Melanjutkan dari bagian ' + (F.mulai + 1) + '.' : 'Bagian pertama biasanya paling lama.'));
+          if (sdh === 0) F.t0 = Date.now();
         } else if (m.type === 'bagian') {
           (m.chunks || []).forEach(function (c) {
             var teks = String(c.text || '').trim(), akhirSeg = S.segs[S.segs.length - 1];
@@ -1007,17 +1078,19 @@ var NTL = (function () {
             S.segs.push({ t: c.t, text: teks });
           });
           tampilLive();
+          if (F.rec) { F.rec.segs = S.segs.slice(); F.rec.selesai = m.i + 1; F.rec.n = m.n; F.rec.waktu = Date.now(); lanjutSimpan(F.rec); }
           progres('Bagian ' + (m.i + 1) + ' dari ' + m.n + ' selesai', (m.i + 1) / m.n * 100);
         } else if (m.type === 'selesai') {
           w.terminate(); F.worker = null;
+          lanjutHapus(F.kunci); F.rec = null;
           selesaiFile();
         } else if (m.type === 'galat') {
           w.terminate(); F.worker = null; gagalFile(m.pesan);
         }
       };
       w.onerror = function (e) { gagalFile((e && e.message) || 'Pustaka pengenal suara gagal dimuat. Periksa koneksi internet.'); };
-      var salin = a.data;
-      w.postMessage({ audio: salin, model: $('f_model').value, bahasa: $('f_bahasa').value === 'en-US' ? 'en' : 'id', gpu: !!navigator.gpu, host: F.host || '' }, [salin.buffer]);
+      w.postMessage({ mulai: F.mulai || 0, audio: data, model: $('f_model').value, bahasa: $('f_bahasa').value === 'en-US' ? 'en' : 'id', gpu: gpu, host: F.host || '' }, [data.buffer]);
+      })(a.data, gpuBoleh());
     }).catch(function (e) { gagalFile(e && e.message ? e.message : String(e)); });
   }
   // Pastikan pustaka (jsDelivr) dan model (Hugging Face) bisa dijangkau; bila Hugging Face diblokir jaringan, pakai cermin
@@ -1053,9 +1126,13 @@ var NTL = (function () {
     if (/decode|Unable to decode|EncodingError/i.test(m)) m = 'Format rekaman tidak dapat dibaca browser ini. Ubah ke MP3 atau M4A lalu coba lagi.';
     else if (/^\[pustaka\]/.test(m)) m = 'Pustaka pengenal suara (cdn.jsdelivr.net) tidak dapat dimuat. Coba jaringan lain (Wi-Fi kantor) atau buka di Chrome biasa, bukan dari dalam WhatsApp.';
     else if (/^\[model\]/.test(m) && /fetch|network|HTTP|abort|tidak dapat dijangkau/i.test(m)) m = 'File model (huggingface.co) tidak dapat diunduh dari jaringan ini. Coba Wi-Fi lain, atau matikan penghemat data/VPN.';
+    else if (/no available backend|backend/i.test(m)) m = 'Mesin pengenal suara tidak dapat dijalankan di browser ini. Perbarui Chrome/Edge ke versi terbaru lalu coba lagi.';
     else if (/memory|allocation|RangeError|Array buffer/i.test(m)) m = 'Memori perangkat tidak cukup untuk rekaman sepanjang ini. Pakai laptop, atau potong rekaman menjadi bagian 20–30 menit.';
     else if (/Dibatalkan/.test(m)) m = 'Dibatalkan.';
-    progres('Gagal: ' + m, 0, asli && asli !== m ? 'Rincian teknis: ' + asli.slice(0, 300) : '');
+    var simpan = F.rec && F.rec.selesai > 0 && F.rec.selesai < F.rec.n ? ' Progres ' + F.rec.selesai + ' dari ' + F.rec.n + ' bagian tersimpan; tekan "Buat transkrip & notulen" lagi dengan file yang sama untuk melanjutkan.' :
+      (F.rec ? ' Rekaman yang sudah dibaca tersimpan; percobaan berikutnya tidak perlu membaca ulang.' : '');
+    if (m === 'Dibatalkan.') simpan = F.rec && F.rec.selesai > 0 ? ' Progres tersimpan.' : '';
+    progres('Gagal: ' + m + simpan, 0, asli && asli !== m ? 'Rincian teknis: ' + asli.slice(0, 300) : '');
     S.state = 'idle'; S.dariFile = false;
     ['f_judul', 'f_tgl', 'f_tempat', 'f_pimpinan', 'f_peserta', 'f_bahasa', 'f_mode', 'f_model', 'f_jam'].forEach(function (i) { $(i).disabled = false; });
     $('btnProses').disabled = !F.file; $('tabRekam').disabled = false;
