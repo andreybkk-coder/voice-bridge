@@ -476,6 +476,7 @@ var NTL = (function () {
         tindak.push({ tindakan: titik(kapital(o.k)), pic: pic ? kapital(pic) : '', tenggat: tg ? kapital(tg) : '' });
       }
     });
+    if (S.dikte && S.tindakDikte) tindak = S.tindakDikte.concat(tindak);
     putusan = uniq(putusan).slice(0, 12);
     tindak = tindak.filter(function (a, i) { return tindak.findIndex(function (b) { return b.tindakan === a.tindakan; }) === i; }).slice(0, 15);
 
@@ -500,12 +501,19 @@ var NTL = (function () {
       var b = bersih(s.text); if (b) cur.tx.push(b);
     });
     var pembahasan = par.map(function (p) { return '[' + fmtMS(p.t0) + '] ' + titik(kapital(p.tx.join(' '))); }).join('\n\n');
+    if (S.dikte) {
+      // draf dari Osi: setiap poin yang diucapkan masuk utuh, tanpa penanda waktu
+      var semua = S.segs.map(function (s) { return titik(kapital(bersih(s.text) || s.text)); }).filter(Boolean);
+      ringkasan = semua.slice(0, 30).map(function (x) { return '• ' + x; }).join('\n') || ringkasan;
+      pembahasan = semua.map(function (x, i) { return (i + 1) + '. ' + x; }).join('\n');
+    }
     if (catatan.length) pembahasan += (pembahasan ? '\n\n' : '') + 'Catatan:\n' + catatan.map(function (c) { return '- ' + c; }).join('\n');
 
     var mulaiD = S.mulai, akhirD = S.selesaiAt;
-    var pembukaan = 'Rapat "' + judul + '" dilaksanakan pada ' + hariTanggal(tgl) + (tempat ? ', bertempat di ' + tempat : '') + (mulaiD ? ', mulai pukul ' + jam(mulaiD) + ' sampai ' + jam(akhirD) : '') + ' (durasi ' + fmt(dur) + ')' +
+    var pembukaan = 'Rapat "' + judul + '" dilaksanakan pada ' + hariTanggal(tgl) + (tempat ? ', bertempat di ' + tempat : '') +
+      (S.dikte ? (mulaiD ? ', mulai pukul ' + jam(mulaiD) : '') : (mulaiD ? ', mulai pukul ' + jam(mulaiD) + ' sampai ' + jam(akhirD) : '') + ' (durasi ' + fmt(dur) + ')') +
       (pim ? ', dipimpin oleh ' + pim : '') + (pes.length ? ', dan dihadiri ' + pes.length + ' peserta: ' + pes.join(', ') : '') + '.';
-    var penutup = (akhirD ? 'Rapat ditutup pukul ' + jam(akhirD) + '. ' : '') + 'Demikian notulen ini dibuat dengan sebenarnya untuk dipergunakan sebagaimana mestinya.';
+    var penutup = (akhirD && !S.dikte ? 'Rapat ditutup pukul ' + jam(akhirD) + '. ' : '') + 'Demikian notulen ini dibuat dengan sebenarnya untuk dipergunakan sebagaimana mestinya.';
     return { pembukaan: pembukaan, ringkasan: ringkasan || '(Belum ada isi yang dapat diringkas. Isi secara manual.)', pembahasan: pembahasan || '(Transkrip kosong. Tulis pembahasan secara manual.)', keputusan: putusan.join('\n'), tindak: tindak, penutup: penutup, dur: dur };
   }
   function uniq(a) { return a.filter(function (x, i) { return a.indexOf(x) === i; }); }
@@ -996,17 +1004,42 @@ var NTL = (function () {
   function prosesImpor() {
     if (S.state !== 'idle') return;
     if (!$('f_judul').value.trim()) { $('f_judul').focus(); alert('Isi judul rapat terlebih dahulu.'); return; }
-    var segs = uraiTranskrip($('i_teks').value);
-    if (!segs.length) { alert('Transkrip masih kosong. Pilih file atau tempel teks transkrip.'); return; }
+    // draf dari Osi: satu baris = satu poin (jangan digabung seperti potongan SRT)
+    var segs = S.dikte ? $('i_teks').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean).map(function (x, i) { return { t: i * 1000, text: x }; })
+      : uraiTranskrip($('i_teks').value);
+    if (!segs.length && !(S.dikte && ($('f_manual').value.trim() || (S.tindakDikte || []).length))) { alert('Transkrip masih kosong. Pilih file atau tempel teks transkrip.'); return; }
     S.segs = segs; S.dariFile = true; S.blob = null; S.interim = '';
-    var dMenit = +$('i_durasi').value, akhirT = segs[segs.length - 1].t;
+    var dMenit = +$('i_durasi').value, akhirT = segs.length ? segs[segs.length - 1].t : 0;
     // durasi: isian pengguna, atau waktu potongan terakhir + perkiraan lama bicaranya
-    S.accMs = dMenit > 0 ? dMenit * 60000 : akhirT + Math.max(5000, Math.round(segs[segs.length - 1].text.split(/\s+/).length / 130 * 60000));
+    S.accMs = dMenit > 0 ? dMenit * 60000 : S.dikte ? 0 : akhirT + Math.max(5000, Math.round(segs[segs.length - 1].text.split(/\s+/).length / 130 * 60000));
     var jm = $('i_jam').value, tgl = $('f_tgl').value;
-    if (jm && tgl) { S.mulai = new Date(tgl + 'T' + jm + ':00'); S.selesaiAt = new Date(S.mulai.getTime() + S.accMs); } else { S.mulai = null; S.selesaiAt = null; }
+    if (jm && tgl) { S.mulai = new Date(tgl + 'T' + jm + ':00'); S.selesaiAt = S.accMs ? new Date(S.mulai.getTime() + S.accMs) : null; } else { S.mulai = null; S.selesaiAt = null; }
     langkah(3);
     akhir();
+    if (S.dikte) $('h_meta').textContent = hariTanggal($('f_tgl').value) + ' · draf dari Osi · ' + S.segs.length + ' poin pembahasan';
   }
+  // draf notulen yang disusun lewat Osi di SIAR: notulen.html#dikte={...}
+  function terimaDikte() {
+    var m = /^#dikte=(.+)$/.exec(location.hash || ''); if (!m) return;
+    var d; try { d = JSON.parse(decodeURIComponent(m[1])); } catch (e) { alert('Draf notulen dari Osi tidak terbaca.'); return; }
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    var pend = function (v, n) { return String(v || '').slice(0, n || 600); };
+    $('f_judul').value = pend(d.judul, 300); if (/^\d{4}-\d{2}-\d{2}$/.test(d.tgl || '')) $('f_tgl').value = d.tgl;
+    $('f_tempat').value = pend(d.tempat); $('f_pimpinan').value = pend(d.pimpinan); $('f_peserta').value = pend(d.peserta);
+    if (/^\d{2}:\d{2}$/.test(d.jam || '')) $('i_jam').value = d.jam;
+    var biasa = [], khusus = []; S.tindakDikte = [];
+    (Array.isArray(d.poin) ? d.poin : []).slice(0, 200).forEach(function (x) {
+      var t = pend(x && x.teks, 2000).replace(/[\r\n]+/g, ' ').trim(); if (!t) return;
+      if (x.j === 'k') khusus.push('Keputusan: ' + t);
+      else if (x.j === 't') S.tindakDikte.push({ tindakan: titik(kapital(t)), pic: pend(x.pic, 200), tenggat: pend(x.tenggat, 200) });
+      else biasa.push(t);
+    });
+    $('i_teks').value = biasa.join('\n'); $('f_manual').value = khusus.join('\n');
+    S.dikte = true; sumber('impor');
+    if (!$('f_judul').value.trim()) { $('f_judul').focus(); alert('Draf dari Osi sudah dimuat. Isi judul rapat lalu tekan "Buat notulen dari transkrip".'); return; }
+    prosesImpor();
+  }
+  setTimeout(terimaDikte, 0);
   function ukuranMB(b) { return (b / 1048576).toFixed(b > 10485760 ? 0 : 1) + ' MB'; }
   function pilihFile(f) {
     if (!f) return;
