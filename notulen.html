@@ -48,8 +48,9 @@
   .dl button { padding:12px 10px; border-radius:12px; font-weight:600; }
   .hint { font-size:.78rem; color:var(--mut); }
   .hidden { display:none !important; }
-  .sumber { display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; background:#e2e8f0; border-radius:12px; padding:4px; margin:14px 0 12px; }
-  #boxUnggah, #boxRekam, #boxImpor { margin-top:0 !important; }
+  .sumber { display:grid; grid-template-columns:1fr 1fr; gap:6px; background:#e2e8f0; border-radius:12px; padding:4px; margin:14px 0 12px; }
+  #boxUnggah, #boxRekam, #boxImpor, #boxManual { margin-top:0 !important; }
+  @media (min-width:560px) { .sumber { grid-template-columns:repeat(4, 1fr); } }
   #i_teks { font-size:.85rem; font-family:ui-monospace,Menlo,Consolas,monospace; }
   #boxLive { margin-top:14px !important; }
   .sumber button { border:0; background:transparent; border-radius:9px; padding:9px 6px; font-weight:600; color:#475569; font-size:.9rem; }
@@ -97,6 +98,18 @@
       <button type="button" id="tabRekam" class="on" role="tab" aria-selected="true" onclick="NTL.sumber('rekam')"><i class="bi bi-mic-fill me-1"></i>Rekam langsung</button>
       <button type="button" id="tabUnggah" role="tab" aria-selected="false" onclick="NTL.sumber('unggah')"><i class="bi bi-upload me-1"></i>Unggah rekaman</button>
       <button type="button" id="tabImpor" role="tab" aria-selected="false" onclick="NTL.sumber('impor')"><i class="bi bi-file-earmark-text me-1"></i>Impor transkrip</button>
+      <button type="button" id="tabManual" role="tab" aria-selected="false" onclick="NTL.sumber('manual')"><i class="bi bi-pencil-square me-1"></i>Notulen manual</button>
+    </div>
+
+    <div class="card-x hidden" id="boxManual">
+      <div class="fw-semibold"><i class="bi bi-pencil-square me-1"></i>Tulis notulen sendiri dengan template SIAR</div>
+      <div class="hint mt-1">Formatnya sama dengan notulen dari rekaman: pembukaan, ringkasan, pembahasan, keputusan, tindak lanjut, penutup, tanda tangan, lalu unduh PDF atau Word.</div>
+      <div class="row g-2 mt-2">
+        <div class="col-6"><div class="lbl">Jam mulai (opsional)</div><input id="m_jam1" type="time" class="form-control"></div>
+        <div class="col-6"><div class="lbl">Jam selesai (opsional)</div><input id="m_jam2" type="time" class="form-control"></div>
+      </div>
+      <div class="hint mt-2"><i class="bi bi-list-ol me-1"></i><b>Penomoran otomatis:</b> ketik <b>1.</b> lalu isi poin; tekan <b>Enter</b> maka muncul <b>2.</b> dan seterusnya. Tekan Enter pada nomor yang masih kosong untuk berhenti menomori. Berlaku juga untuk <b>a.</b> dan tanda <b>-</b>.</div>
+      <button type="button" class="btn btn-primary w-100 mt-3" id="btnManual" onclick="NTL.mulaiManual()"><i class="bi bi-journal-text me-1"></i>Buka template notulen</button>
     </div>
 
     <div class="card-x hidden" id="boxImpor">
@@ -612,7 +625,9 @@ var NTL = (function () {
     var pembukaan = 'Rapat "' + judul + '" dilaksanakan pada ' + hariTanggal(tgl) + (tempat ? ', bertempat di ' + tempat : '') +
       (S.dikte ? (mulaiD ? ', mulai pukul ' + jam(mulaiD) : '') : (mulaiD ? ', mulai pukul ' + jam(mulaiD) + ' sampai ' + jam(akhirD) : '') + ' (durasi ' + fmt(dur) + ')') +
       (pim ? ', dipimpin oleh ' + pim : '') + (pes.length ? ', dan dihadiri ' + pes.length + ' peserta: ' + pes.join(', ') : '') + '.';
+    if (S.manualMode && !akhirD) pembukaan = pembukaan.replace(/ \(durasi [^)]*\)/, '');
     var penutup = (akhirD && !S.dikte ? 'Rapat ditutup pukul ' + jam(akhirD) + '. ' : '') + 'Demikian notulen ini dibuat dengan sebenarnya untuk dipergunakan sebagaimana mestinya.';
+    if (S.manualMode) return { pembukaan: pembukaan, ringkasan: '1. ', pembahasan: '1. ', keputusan: '1. ', tindak: [], penutup: penutup, dur: dur };
     return { pembukaan: pembukaan, ringkasan: ringkasan || '(Belum ada isi yang dapat diringkas. Isi secara manual.)', pembahasan: pembahasan || '(Transkrip kosong. Tulis pembahasan secara manual.)', keputusan: putusan.join('\n'), tindak: tindak, penutup: penutup, dur: dur };
   }
   function uniq(a) { return a.filter(function (x, i) { return a.indexOf(x) === i; }); }
@@ -699,7 +714,7 @@ var NTL = (function () {
       notulis: $('s_notulis').value.trim(), nipNot: $('s_nip').value.trim(),
       waktu: jam(S.mulai) + ' - ' + jam(S.selesaiAt), peserta: $('f_peserta').value.trim(),
       pembukaan: $('n_pembukaan').value.trim(), ringkasan: $('n_ringkasan').value.trim(), pembahasan: $('n_pembahasan').value.trim(),
-      keputusan: $('n_keputusan').value.split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean),
+      keputusan: $('n_keputusan').value.split(/\n+/).map(function (x) { return x.trim().replace(/^(?:\d+|[a-z])[.)]\s*|^[-•*]\s+/i, '').trim(); }).filter(Boolean),
       tindak: ambilTL(), penutup: $('n_penutup').value.trim(),
       ttdNot: S.pads.notulis ? S.pads.notulis.png() : null, ttdPim: S.pads.pimpinan ? S.pads.pimpinan.png() : null
     };
@@ -982,8 +997,8 @@ var NTL = (function () {
 
   function sumber(jenis) {
     if (S.state !== 'idle') return;
-    var up = jenis === 'unggah', im = jenis === 'impor', rk = !up && !im;
-    [['tabRekam', 'boxRekam', rk], ['tabUnggah', 'boxUnggah', up], ['tabImpor', 'boxImpor', im]].forEach(function (x) {
+    var up = jenis === 'unggah', im = jenis === 'impor', mn = jenis === 'manual', rk = !up && !im && !mn;
+    [['tabRekam', 'boxRekam', rk], ['tabUnggah', 'boxUnggah', up], ['tabImpor', 'boxImpor', im], ['tabManual', 'boxManual', mn]].forEach(function (x) {
       $(x[0]).classList.toggle('on', x[2]); $(x[0]).setAttribute('aria-selected', String(x[2])); $(x[1]).classList.toggle('hidden', !x[2]);
     });
     $('f_mode').closest('.col-12').classList.toggle('hidden', !rk);
@@ -1139,6 +1154,76 @@ var NTL = (function () {
     prosesImpor();
   }
   setTimeout(terimaDikte, 0);
+
+  // ---------- notulen manual (template kosong) ----------
+  function mulaiManual() {
+    if (S.state !== 'idle') return;
+    if (!$('f_judul').value.trim()) { $('f_judul').focus(); alert('Isi judul rapat terlebih dahulu.'); return; }
+    var tgl = $('f_tgl').value, j1 = $('m_jam1').value, j2 = $('m_jam2').value;
+    S.manualMode = true; S.segs = []; S.blob = null; S.interim = ''; S.dariFile = true;
+    S.mulai = j1 && tgl ? new Date(tgl + 'T' + j1 + ':00') : null;
+    S.selesaiAt = j1 && j2 && tgl ? new Date(tgl + 'T' + j2 + ':00') : null;
+    if (S.selesaiAt && S.selesaiAt <= S.mulai) S.selesaiAt = new Date(S.selesaiAt.getTime() + 86400000);
+    S.accMs = S.selesaiAt ? S.selesaiAt - S.mulai : 0;
+    $('f_manual').value = '';
+    langkah(3);
+    akhir();
+    $('h_meta').textContent = hariTanggal(tgl) + ' · notulen manual';
+    setTimeout(function () { var r = $('n_ringkasan'); r.focus(); r.setSelectionRange(r.value.length, r.value.length); }, 50);
+  }
+
+  // ---------- penomoran otomatis di kolom notulen ----------
+  var RE_NO = /^(\s*)(\d{1,3})([.)])(\s+)(.*)$/, RE_HURUF = /^(\s*)([a-y])([.)])(\s+)(.*)$/, RE_POIN = /^(\s*)([-•*])(\s+)(.*)$/;
+  function sisip(ta, teks, dari, sampai) {
+    ta.focus(); ta.setSelectionRange(dari, sampai);
+    var ok = false; try { ok = teks ? document.execCommand('insertText', false, teks) : (dari === sampai || document.execCommand('delete')); } catch (e) {}
+    if (!ok) { ta.setRangeText(teks, dari, sampai, 'end'); }
+  }
+  function nomoriUlang(ta, awalBaris) {
+    // nomori ulang baris bernomor yang berurutan setelah baris yang disisipkan
+    var v = ta.value, baris = v.split('\n'), pos = 0, idx = 0;
+    while (idx < baris.length && pos + baris[idx].length < awalBaris) { pos += baris[idx].length + 1; idx++; }
+    var m0 = RE_NO.exec(baris[idx] || ''); if (!m0) return;
+    var n = +m0[2], ubah = false;
+    for (var i = idx + 1; i < baris.length; i++) {
+      var m = RE_NO.exec(baris[i]); if (!m || m[1] !== m0[1]) break;
+      n++; if (+m[2] !== n) { baris[i] = m[1] + n + m[3] + m[4] + m[5]; ubah = true; }
+    }
+    if (ubah) { var c = ta.selectionStart; ta.value = baris.join('\n'); ta.setSelectionRange(c, c); }
+  }
+  function tanganiEnter(ta) {
+    var v = ta.value, a = ta.selectionStart, b = ta.selectionEnd;
+    if (a !== b) return false;
+    var awal = v.lastIndexOf('\n', a - 1) + 1, akhirBaris = v.indexOf('\n', a); if (akhirBaris < 0) akhirBaris = v.length;
+    var baris = v.slice(awal, akhirBaris), m, pref = null, isi = '';
+    if ((m = RE_NO.exec(baris))) { pref = m[1] + (+m[2] + 1) + m[3] + ' '; isi = m[5]; }
+    else if ((m = RE_HURUF.exec(baris))) { pref = m[1] + String.fromCharCode(m[2].charCodeAt(0) + 1) + m[3] + ' '; isi = m[5]; }
+    else if ((m = RE_POIN.exec(baris))) { pref = m[1] + m[2] + ' '; isi = m[4]; }
+    if (pref === null) return false;
+    if (!isi.trim() && a === akhirBaris) { sisip(ta, '', awal, akhirBaris); return true; }   // nomor kosong + Enter = selesai menomori
+    sisip(ta, '\n' + pref, a, a);
+    if (RE_NO.test(baris)) nomoriUlang(ta, awal);
+    return true;
+  }
+  function pasangPenomoran(ta) {
+    if (ta._nomor) return; ta._nomor = true;
+    ta.addEventListener('beforeinput', function (e) {
+      if (e.inputType !== 'insertLineBreak' && e.inputType !== 'insertParagraph') return;
+      if (e.isComposing) return;
+      if (tanganiEnter(ta)) { e.preventDefault(); ta.dispatchEvent(new Event('input', { bubbles: true })); }
+    });
+    // HP dengan keyboard yang tidak mengirim beforeinput: rapikan setelah baris baru masuk
+    ta.addEventListener('input', function (e) {
+      if (e.inputType !== 'insertText' && e.inputType !== 'insertCompositionText' && e.inputType !== 'insertLineBreak') return;
+      var v = ta.value, a = ta.selectionStart;
+      if (v.charAt(a - 1) !== '\n' || e.defaultPrevented) return;
+      var sebelum = v.lastIndexOf('\n', a - 2) + 1, baris = v.slice(sebelum, a - 1), m;
+      if (/^\s*$/.test(v.slice(a, v.indexOf('\n', a) < 0 ? v.length : v.indexOf('\n', a))) && (m = RE_NO.exec(baris)) && m[5].trim() && e.inputType !== 'insertLineBreak') {
+        sisip(ta, m[1] + (+m[2] + 1) + m[3] + ' ', a, a);
+      }
+    });
+  }
+  document.querySelectorAll('#n_pembukaan, #n_ringkasan, #n_pembahasan, #n_keputusan, #n_penutup, #f_manual').forEach(pasangPenomoran);
   function ukuranMB(b) { return (b / 1048576).toFixed(b > 10485760 ? 0 : 1) + ' MB'; }
   function pilihFile(f) {
     if (!f) return;
@@ -1425,7 +1510,7 @@ var NTL = (function () {
 
   window.addEventListener('beforeunload', function (e) { if (!S.noWarn && S.state !== 'idle') { e.preventDefault(); e.returnValue = ''; } });
 
-  return { perkiraanMp3: perkiraanMp3, sumber: sumber, prosesImpor: prosesImpor, _urai: uraiTranskrip, _rapikan: rapikan, prosesFile: prosesFile, batalFile: batalFile, _pilihFile: pilihFile, _KODE_WORKER: KODE_WORKER, utama: utama, jeda: jeda, selesai: selesai, tambahTL: tambahTL, hapusPad: hapusPad, unduhPdf: unduhPdf, unduhWord: unduhWord, unduhRekaman: unduhRekaman, baru: baru, tambahSegmen: tambahSegmen, _S: S, _susun: susun };
+  return { perkiraanMp3: perkiraanMp3, sumber: sumber, prosesImpor: prosesImpor, mulaiManual: mulaiManual, _ambilDoc: ambilDoc, _urai: uraiTranskrip, _rapikan: rapikan, prosesFile: prosesFile, batalFile: batalFile, _pilihFile: pilihFile, _KODE_WORKER: KODE_WORKER, utama: utama, jeda: jeda, selesai: selesai, tambahTL: tambahTL, hapusPad: hapusPad, unduhPdf: unduhPdf, unduhWord: unduhWord, unduhRekaman: unduhRekaman, baru: baru, tambahSegmen: tambahSegmen, _S: S, _susun: susun };
 })();
 </script>
 </body>
