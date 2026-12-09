@@ -48,8 +48,9 @@
   .dl button { padding:12px 10px; border-radius:12px; font-weight:600; }
   .hint { font-size:.78rem; color:var(--mut); }
   .hidden { display:none !important; }
-  .sumber { display:grid; grid-template-columns:1fr 1fr; gap:6px; background:#e2e8f0; border-radius:12px; padding:4px; margin:14px 0 12px; }
-  #boxUnggah, #boxRekam { margin-top:0 !important; }
+  .sumber { display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; background:#e2e8f0; border-radius:12px; padding:4px; margin:14px 0 12px; }
+  #boxUnggah, #boxRekam, #boxImpor { margin-top:0 !important; }
+  #i_teks { font-size:.85rem; font-family:ui-monospace,Menlo,Consolas,monospace; }
   #boxLive { margin-top:14px !important; }
   .sumber button { border:0; background:transparent; border-radius:9px; padding:9px 6px; font-weight:600; color:#475569; font-size:.9rem; }
   .sumber button.on { background:#fff; color:#0b2545; box-shadow:0 1px 4px rgba(0,0,0,.12); }
@@ -94,6 +95,28 @@
     <div class="sumber" role="tablist" aria-label="Sumber rekaman">
       <button type="button" id="tabRekam" class="on" role="tab" aria-selected="true" onclick="NTL.sumber('rekam')"><i class="bi bi-mic-fill me-1"></i>Rekam langsung</button>
       <button type="button" id="tabUnggah" role="tab" aria-selected="false" onclick="NTL.sumber('unggah')"><i class="bi bi-upload me-1"></i>Unggah rekaman</button>
+      <button type="button" id="tabImpor" role="tab" aria-selected="false" onclick="NTL.sumber('impor')"><i class="bi bi-file-earmark-text me-1"></i>Impor transkrip</button>
+    </div>
+
+    <div class="card-x hidden" id="boxImpor">
+      <label class="drop d-block" id="dropImpor" for="i_file">
+        <i class="bi bi-file-earmark-text"></i>
+        <div class="fw-semibold mt-1" id="iNama">Pilih atau seret file transkrip ke sini</div>
+        <div class="hint" id="iInfo">SRT, VTT, TXT (dari Vibe), atau DOCX (dari Transcribe di Word)</div>
+      </label>
+      <input type="file" id="i_file" class="d-none" accept=".srt,.vtt,.txt,.docx,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+      <div class="lbl mt-3">Atau tempel teks transkrip di sini</div>
+      <textarea id="i_teks" class="form-control" rows="7" placeholder="Contoh:&#10;00:00:05 Selamat pagi, rapat kita mulai...&#10;00:01:20 Jumlah kapal bulan ini meningkat..."></textarea>
+      <div class="row g-2 mt-2">
+        <div class="col-sm-6"><div class="lbl">Jam mulai rapat (opsional)</div><input id="i_jam" type="time" class="form-control"></div>
+        <div class="col-sm-6"><div class="lbl">Durasi rapat (menit, opsional)</div><input id="i_durasi" type="number" min="1" max="600" class="form-control" placeholder="otomatis dari transkrip"></div>
+      </div>
+      <div class="hint mt-2" id="iStatus"><i class="bi bi-info-circle me-1"></i>Transkrip dibaca di perangkat ini dan tidak dikirim ke mana pun. Penanda waktu (00:01:20) dipakai untuk membagi pembahasan; bila tidak ada, waktu diperkirakan.</div>
+      <button type="button" class="btn btn-primary w-100 mt-3" id="btnImpor" onclick="NTL.prosesImpor()"><i class="bi bi-magic me-1"></i>Buat notulen dari transkrip</button>
+      <details class="mt-3 small"><summary class="fw-semibold">Cara membuat transkrip yang cepat</summary>
+        <div class="hint mt-2"><b>Vibe (gratis, offline, di laptop):</b> pasang Vibe dari thewh1teagle.github.io/vibe → pilih bahasa Indonesia → pilih file rekaman → Transcribe → simpan sebagai <b>SRT</b> atau <b>TXT</b> → impor di sini.<br>
+        <b>Word (Microsoft 365):</b> Beranda → Dikte → Transkripsikan → Unggah audio → setelah selesai pilih <b>Tambahkan ke dokumen</b> → simpan .docx → impor di sini, atau salin teksnya lalu tempel.</div>
+      </details>
     </div>
 
     <div class="card-x hidden" id="boxUnggah">
@@ -852,12 +875,137 @@ var NTL = (function () {
 
   function sumber(jenis) {
     if (S.state !== 'idle') return;
-    var up = jenis === 'unggah';
-    $('tabRekam').classList.toggle('on', !up); $('tabUnggah').classList.toggle('on', up);
-    $('tabRekam').setAttribute('aria-selected', String(!up)); $('tabUnggah').setAttribute('aria-selected', String(up));
-    $('boxRekam').classList.toggle('hidden', up); $('boxUnggah').classList.toggle('hidden', !up);
-    $('f_mode').closest('.col-12').classList.toggle('hidden', up);
+    var up = jenis === 'unggah', im = jenis === 'impor', rk = !up && !im;
+    [['tabRekam', 'boxRekam', rk], ['tabUnggah', 'boxUnggah', up], ['tabImpor', 'boxImpor', im]].forEach(function (x) {
+      $(x[0]).classList.toggle('on', x[2]); $(x[0]).setAttribute('aria-selected', String(x[2])); $(x[1]).classList.toggle('hidden', !x[2]);
+    });
+    $('f_mode').closest('.col-12').classList.toggle('hidden', !rk);
     if (up && /Android|iPhone|iPad/i.test(navigator.userAgent)) $('f_model').value = 'onnx-community/whisper-base';
+  }
+
+  // ---------- impor transkrip (SRT / VTT / TXT / DOCX / tempel) ----------
+  function keMs(h, m, d, ms) { return ((+h || 0) * 3600 + (+m || 0) * 60 + (+d || 0)) * 1000 + (ms ? Math.round(+('0.' + ms) * 1000) : 0); }
+  var RE_WAKTU = /^\[?\(?((?:\d{1,2}:)?\d{1,2}:\d{2})(?:[.,](\d{1,3}))?\)?\]?/;
+  function waktuMs(t) {
+    var m = RE_WAKTU.exec(String(t).trim()); if (!m) return null;
+    var p = m[1].split(':'); if (p.length === 2) p.unshift('0');
+    return keMs(p[0], p[1], p[2], m[2]);
+  }
+  var RE_PEMBICARA = /^(?:speaker|pembicara|pembicara\s+tak\s+dikenal|unknown speaker|SPEAKER_\d+)\s*\d*\s*[:\-]?\s*/i;
+  function bersihBaris(t) {
+    return String(t).replace(/<[^>]+>/g, '').replace(/\{[^}]*\}/g, '').trim().replace(RE_PEMBICARA, '').replace(/\s+/g, ' ').trim();
+  }
+  function uraiTranskrip(teks) {
+    teks = String(teks || '').replace(/\r/g, '').replace(/^﻿/, '');
+    var segs = [], baris = teks.split('\n');
+    // SRT / VTT: "00:00:01,000 --> 00:00:04,000"
+    if (/\d{1,2}:\d{2}(?::\d{2})?[.,]\d{1,3}\s*-->/.test(teks)) {
+      var cur = null;
+      baris.forEach(function (b) {
+        var m = /((?:\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{1,3})\s*-->\s*((?:\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{1,3})(.*)$/.exec(b);
+        if (m) {
+          if (cur && cur.text) segs.push(cur);
+          cur = { t: waktuMs(m[1].replace(',', '.')), text: '' };
+          var sisa = bersihBaris(m[3].replace(/^\s*\]?\s*/, ''));   // format "[00:00 --> 00:05] teks" (txt whisper/Vibe)
+          if (sisa && !/^(align|position|line|size):/i.test(sisa)) cur.text = sisa;
+          return;
+        }
+        b = b.trim();
+        if (!cur || !b || /^\d+$/.test(b) || /^WEBVTT|^NOTE\b|^STYLE\b/.test(b)) return;
+        var x = bersihBaris(b); if (x) cur.text += (cur.text ? ' ' : '') + x;
+      });
+      if (cur && cur.text) segs.push(cur);
+    } else {
+      // TXT / DOCX / tempel: baris boleh diawali penanda waktu; baris "00:01:20 Pembicara 1" tanpa teks menjadi penanda untuk baris berikutnya
+      var tAkhir = null, adaWaktu = false;
+      baris.forEach(function (b) {
+        b = b.trim(); if (!b) return;
+        var t = waktuMs(b), isi = b;
+        if (t != null) { adaWaktu = true; tAkhir = t; isi = b.replace(RE_WAKTU, '').replace(/^\s*[-–:|]\s*/, ''); }
+        isi = bersihBaris(isi);
+        if (!isi || /^\d+$/.test(isi)) return;
+        segs.push({ t: tAkhir, text: isi });
+      });
+      // tanpa penanda waktu: perkirakan ±130 kata per menit
+      var kata = 0;
+      segs.forEach(function (sg) {
+        if (sg.t == null) sg.t = adaWaktu ? 0 : Math.round(kata / 130 * 60000);
+        kata += sg.text.split(/\s+/).length;
+      });
+      uraiTranskrip.perkiraan = !adaWaktu;
+      uraiTranskrip.kata = kata;
+    }
+    // gabungkan potongan yang sangat pendek dengan potongan sebelumnya (SRT sering memecah kalimat)
+    var out = [];
+    segs.forEach(function (sg) {
+      var akhirSeg = out[out.length - 1];
+      if (akhirSeg && sg.t - akhirSeg.t < 15000 && akhirSeg.text.length < 160 && !/[.!?]$/.test(akhirSeg.text)) akhirSeg.text += ' ' + sg.text;
+      else if (!akhirSeg || akhirSeg.text !== sg.text) out.push({ t: sg.t, text: sg.text });
+    });
+    return out;
+  }
+  // baca .docx tanpa pustaka tambahan: cari word/document.xml di dalam ZIP lalu ekstrak teks per paragraf
+  function bacaDocx(file) {
+    return file.arrayBuffer().then(function (ab) {
+      var u8 = new Uint8Array(ab), dv = new DataView(ab), eocd = -1;
+      for (var i = u8.length - 22; i >= Math.max(0, u8.length - 66000); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+      if (eocd < 0) throw new Error('File DOCX tidak valid.');
+      var n = dv.getUint16(eocd + 10, true), p = dv.getUint32(eocd + 16, true), dec = new TextDecoder();
+      for (var k = 0; k < n; k++) {
+        var metode = dv.getUint16(p + 10, true), ukuranZ = dv.getUint32(p + 20, true), pn = dv.getUint16(p + 28, true),
+          pe = dv.getUint16(p + 30, true), pk = dv.getUint16(p + 32, true), lok = dv.getUint32(p + 42, true);
+        var nama = dec.decode(u8.subarray(p + 46, p + 46 + pn));
+        if (nama === 'word/document.xml') {
+          var awal = lok + 30 + dv.getUint16(lok + 26, true) + dv.getUint16(lok + 28, true), data = u8.slice(awal, awal + ukuranZ);
+          var jadi = metode === 0 ? Promise.resolve(data.buffer) : (function () {
+            if (!window.DecompressionStream) throw new Error('Browser ini tidak bisa membuka DOCX. Salin teksnya lalu tempel.');
+            return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+          })();
+          return jadi.then(function (xb) {
+            var xml = dec.decode(xb);
+            return xml.split(/<\/w:p>/).map(function (par) {
+              return par.replace(/<w:tab\/>/g, ' ').replace(/<w:br\/>/g, '\n').replace(/<[^>]+>/g, '')
+                .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+            }).join('\n');
+          });
+        }
+        p += 46 + pn + pe + pk;
+      }
+      throw new Error('Isi dokumen tidak ditemukan di file DOCX.');
+    });
+  }
+  function pilihTranskrip(f) {
+    if (!f) return;
+    if (f.size > 20 * 1048576) { alert('File transkrip terlalu besar.'); return; }
+    var docx = /\.docx$/i.test(f.name);
+    if (!docx && !/\.(srt|vtt|txt)$/i.test(f.name) && !/^text\//.test(f.type)) { alert('Pilih file SRT, VTT, TXT, atau DOCX.'); return; }
+    $('iNama').textContent = f.name; $('iInfo').textContent = 'Membaca...';
+    (docx ? bacaDocx(f) : f.text()).then(function (t) {
+      $('i_teks').value = t;
+      var sg = uraiTranskrip(t);
+      $('iInfo').textContent = sg.length + ' potongan transkrip terbaca · tekan tombol di bawah';
+    }).catch(function (e) { $('iInfo').textContent = 'Gagal membaca: ' + ((e && e.message) || e); });
+  }
+  (function () {
+    var inp = $('i_file'), dz = $('dropImpor');
+    inp.addEventListener('change', function () { pilihTranskrip(inp.files && inp.files[0]); });
+    ['dragenter', 'dragover'].forEach(function (n) { dz.addEventListener(n, function (e) { e.preventDefault(); dz.classList.add('over'); }); });
+    ['dragleave', 'drop'].forEach(function (n) { dz.addEventListener(n, function (e) { e.preventDefault(); dz.classList.remove('over'); }); });
+    dz.addEventListener('drop', function (e) { pilihTranskrip(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]); });
+  })();
+  function prosesImpor() {
+    if (S.state !== 'idle') return;
+    if (!$('f_judul').value.trim()) { $('f_judul').focus(); alert('Isi judul rapat terlebih dahulu.'); return; }
+    var segs = uraiTranskrip($('i_teks').value);
+    if (!segs.length) { alert('Transkrip masih kosong. Pilih file atau tempel teks transkrip.'); return; }
+    S.segs = segs; S.dariFile = true; S.blob = null; S.interim = '';
+    var dMenit = +$('i_durasi').value, akhirT = segs[segs.length - 1].t;
+    // durasi: isian pengguna, atau waktu potongan terakhir + perkiraan lama bicaranya
+    S.accMs = dMenit > 0 ? dMenit * 60000 : akhirT + Math.max(5000, Math.round(segs[segs.length - 1].text.split(/\s+/).length / 130 * 60000));
+    var jm = $('i_jam').value, tgl = $('f_tgl').value;
+    if (jm && tgl) { S.mulai = new Date(tgl + 'T' + jm + ':00'); S.selesaiAt = new Date(S.mulai.getTime() + S.accMs); } else { S.mulai = null; S.selesaiAt = null; }
+    langkah(3);
+    akhir();
   }
   function ukuranMB(b) { return (b / 1048576).toFixed(b > 10485760 ? 0 : 1) + ' MB'; }
   function pilihFile(f) {
@@ -1145,7 +1293,7 @@ var NTL = (function () {
 
   window.addEventListener('beforeunload', function (e) { if (!S.noWarn && S.state !== 'idle') { e.preventDefault(); e.returnValue = ''; } });
 
-  return { perkiraanMp3: perkiraanMp3, sumber: sumber, prosesFile: prosesFile, batalFile: batalFile, _pilihFile: pilihFile, _KODE_WORKER: KODE_WORKER, utama: utama, jeda: jeda, selesai: selesai, tambahTL: tambahTL, hapusPad: hapusPad, unduhPdf: unduhPdf, unduhWord: unduhWord, unduhRekaman: unduhRekaman, baru: baru, tambahSegmen: tambahSegmen, _S: S, _susun: susun };
+  return { perkiraanMp3: perkiraanMp3, sumber: sumber, prosesImpor: prosesImpor, _urai: uraiTranskrip, prosesFile: prosesFile, batalFile: batalFile, _pilihFile: pilihFile, _KODE_WORKER: KODE_WORKER, utama: utama, jeda: jeda, selesai: selesai, tambahTL: tambahTL, hapusPad: hapusPad, unduhPdf: unduhPdf, unduhWord: unduhWord, unduhRekaman: unduhRekaman, baru: baru, tambahSegmen: tambahSegmen, _S: S, _susun: susun };
 })();
 </script>
 </body>
