@@ -170,30 +170,42 @@
 <script>
 (function () {
   'use strict';
-  var EXEC_URL = 'https://script.google.com/macros/s/AKfycbxvzrGcS048ExawTl0d29hql4FsC2zjakS-lGVSCjKGfbOoLJpMUmMscO5beeVpcfU/exec';
+  var EXEC_URL = 'https://script.google.com/macros/s/GANTI_DENGAN_ID_DEPLOYMENT/exec';
   var KUNCI = 'siarGapura';
   var $ = function (i) { return document.getElementById(i); };
   var INFO = null, TOKEN = '', KAPAL = null, JENIS = '', T0 = Date.now(), kirimJalan = false;
 
+  // Panggilan ke server Apps Script (fetch, cadangan <script> JSONP) dengan rincian penyebab bila gagal
+  var RINCI = [];
   function jsonp(params, cb, gagal) {
     var q = Object.keys(params).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]); }).join('&');
-    var selesai = false;
-    var t = setTimeout(function () { if (selesai) return; selesai = true; gagal('Koneksi lambat atau terputus. Periksa sinyal lalu coba lagi.'); }, 30000);
+    var selesai = false; RINCI = [];
+    var t = setTimeout(function () { if (selesai) return; selesai = true; RINCI.push('waktu habis 30 dtk'); gagal('Koneksi lambat atau terputus. Periksa sinyal lalu coba lagi.'); }, 30000);
     function sukses(d) { if (selesai) return; selesai = true; clearTimeout(t); cb(d); }
-    function menyerah() { if (selesai) return; selesai = true; clearTimeout(t); gagal('Tidak dapat terhubung ke server. Periksa sinyal internet lalu coba lagi.'); }
+    function menyerah(m) { if (selesai) return; selesai = true; clearTimeout(t); gagal(m || 'Tidak dapat terhubung ke server. Periksa sinyal internet lalu coba lagi.'); }
     function lewatScript() {
       if (selesai) return;
       var nama = 'gp_' + Date.now() + '_' + Math.floor(Math.random() * 1e6), s = document.createElement('script');
       function hapus() { try { delete window[nama]; } catch (e) { window[nama] = undefined; } if (s.parentNode) s.parentNode.removeChild(s); }
       window[nama] = function (d) { hapus(); sukses(d); };
-      s.onerror = function () { hapus(); menyerah(); };
+      s.onerror = function () { hapus(); RINCI.push('script: gagal dimuat (alamat salah / deployment tidak ditemukan / diblokir)'); menyerah(); };
+      // termuat tetapi tidak memanggil balik = server menjawab halaman HTML (deployment lama atau akses bukan "Siapa saja")
+      s.onload = function () { setTimeout(function () { if (selesai) return; hapus(); RINCI.push('script: termuat tetapi bukan data GAPURA'); menyerah('Server SIAR menjawab, tetapi belum mengenal GAPURA. Petugas perlu memperbarui deployment Apps Script.'); }, 1500); };
       s.src = EXEC_URL + '?' + q + '&callback=' + nama + '&_=' + Date.now();
       document.head.appendChild(s);
     }
     if (!window.fetch) return lewatScript();
     fetch(EXEC_URL + '?' + q + '&_=' + Date.now(), { method: 'GET', credentials: 'omit', cache: 'no-store', redirect: 'follow' })
-      .then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); })
-      .then(sukses).catch(lewatScript);
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.text().then(function (x) { try { return JSON.parse(x); } catch (e) { throw new Error('jawaban bukan JSON: ' + x.replace(/\s+/g, ' ').slice(0, 60)); } });
+      })
+      .then(sukses)
+      .catch(function (e) { RINCI.push('fetch: ' + ((e && e.message) || e)); lewatScript(); });
+  }
+  function rinciHtml() {
+    var host = EXEC_URL.replace(/^https:\/\/script\.google\.com\/macros\/s\/(.{6}).*(.{6})\/exec$/, 'macros/s/$1…$2/exec');
+    return '<div class="sub mt-2" style="font-size:.72rem;word-break:break-word">Rincian teknis: ' + esc(RINCI.join(' | ') || '-') + '<br>Server: ' + esc(host) + '</div>';
   }
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function tampil(id) { ['muat', 'tutup', 'kenal', 'asing', 'daftar', 'lapor', 'sukses'].forEach(function (x) { $(x).classList.toggle('d-none', x !== id); }); window.scrollTo(0, 0); }
@@ -228,7 +240,7 @@
         return tampil('asing');
       }
       renderKenal(); tampil('kenal');
-    }, function (msg) { $('muat').innerHTML = '<div class="text-danger">' + esc(msg) + '</div><button class="btn btn-sm btn-outline-primary mt-2" onclick="location.reload()">Coba lagi</button>'; });
+    }, function (msg) { $('muat').innerHTML = '<div class="text-danger">' + esc(msg) + '</div><button class="btn btn-sm btn-outline-primary mt-2" onclick="location.reload()">Coba lagi</button>' + rinciHtml(); });
   }
 
   function renderKenal() {
