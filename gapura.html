@@ -188,11 +188,29 @@
       var nama = 'gp_' + Date.now() + '_' + Math.floor(Math.random() * 1e6), s = document.createElement('script');
       function hapus() { try { delete window[nama]; } catch (e) { window[nama] = undefined; } if (s.parentNode) s.parentNode.removeChild(s); }
       window[nama] = function (d) { hapus(); sukses(d); };
-      s.onerror = function () { hapus(); RINCI.push('script: gagal dimuat (alamat salah / deployment tidak ditemukan / diblokir)'); menyerah(); };
+      s.onerror = function () { hapus(); RINCI.push('script: gagal dimuat'); lewatFrame(); };
       // termuat tetapi tidak memanggil balik = server menjawab halaman HTML (deployment lama atau akses bukan "Siapa saja")
-      s.onload = function () { setTimeout(function () { if (selesai) return; hapus(); RINCI.push('script: termuat tetapi bukan data GAPURA'); menyerah('Server SIAR menjawab, tetapi belum mengenal GAPURA. Petugas perlu memperbarui deployment Apps Script.'); }, 1500); };
+      s.onload = function () { setTimeout(function () { if (selesai) return; hapus(); RINCI.push('script: termuat tetapi bukan data GAPURA'); lewatFrame(); }, 1500); };
       s.src = EXEC_URL + '?' + q + '&callback=' + nama + '&_=' + Date.now();
       document.head.appendChild(s);
+    }
+    // cara ketiga: iframe tersembunyi; server membalas lewat postMessage (dipakai bila browser HP memblokir dua cara di atas)
+    function lewatFrame() {
+      if (selesai) return;
+      var nonce = 'f' + Date.now() + Math.floor(Math.random() * 1e6), fr = document.createElement('iframe'), habis;
+      function dengar(ev) {
+        var d = ev.data;
+        if (!d || d.gapuraNonce !== nonce) return;
+        if (!/^https:\/\/([a-z0-9-]+\.)*(google\.com|googleusercontent\.com)$/.test(ev.origin)) return;
+        bersih(); sukses(d.data);
+      }
+      function bersih() { clearTimeout(habis); window.removeEventListener('message', dengar); if (fr.parentNode) fr.parentNode.removeChild(fr); }
+      window.addEventListener('message', dengar);
+      habis = setTimeout(function () { bersih(); RINCI.push('frame: tidak ada jawaban'); menyerah(); }, 20000);
+      fr.style.cssText = 'position:absolute;width:1px;height:1px;border:0;left:-9999px';
+      fr.setAttribute('aria-hidden', 'true');
+      fr.src = EXEC_URL + '?' + q + '&frame=1&n=' + nonce + '&_=' + Date.now();
+      document.body.appendChild(fr);
     }
     if (!window.fetch) return lewatScript();
     fetch(EXEC_URL + '?' + q + '&_=' + Date.now(), { method: 'GET', credentials: 'omit', cache: 'no-store', redirect: 'follow' })
