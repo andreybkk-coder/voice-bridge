@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b2545">
+<meta name="robots" content="noindex">
+<title>SIAR - BKK Kelas I Manado</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SIAR">
+<style>
+  html, body { margin: 0; height: 100%; background: #0b2545; font-family: 'Segoe UI', Roboto, Arial, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  #bar { display: none; align-items: center; gap: 10px; padding: 8px 12px; background: #fff7e6; color: #0b2545; font-size: 14px; border-bottom: 1px solid #f2a900; }
+  #bar.tampil { display: flex; }
+  #bar img { width: 28px; height: 28px; border-radius: 6px; }
+  #bar .tx { flex: 1; line-height: 1.25; }
+  #bar button { border: 0; border-radius: 8px; padding: 7px 12px; font-weight: 700; font-size: 13px; }
+  #bar .ya { background: #0b2545; color: #fff; }
+  #bar .tdk { background: transparent; color: #64748b; padding: 7px 6px; }
+  #muat { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; gap: 14px; background: #0b2545; transition: opacity .3s; }
+  #muat img { width: 96px; height: 96px; border-radius: 22px; }
+  #muat.hilang { opacity: 0; pointer-events: none; }
+  #gagal { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; background: #0b2545; color: #fff; text-align: center; font-size: 15px; line-height: 1.45; }
+  #gagal.tampil { display: flex; }
+  #gagal img { width: 80px; height: 80px; border-radius: 18px; }
+  #gagal button, #gagal a { display: block; width: 100%; max-width: 320px; border: 0; border-radius: 10px; padding: 12px; font-weight: 700; font-size: 15px; text-decoration: none; text-align: center; }
+  #gagal .utama { background: #f2a900; color: #0b2545; }
+  #gagal .kedua { background: rgba(255,255,255,.12); color: #fff; }
+  #gagal small { opacity: .8; max-width: 360px; }
+  iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+</style>
+</head>
+<body>
+<div id="bar"><img src="icon-192.png" alt=""><div class="tx" id="barTeks"></div><span id="barTombol"></span><button class="tdk" onclick="tutupBar()" aria-label="Tutup">&#10005;</button></div>
+<iframe id="siar" title="SIAR" allow="clipboard-write; autoplay; local-network-access; local-network; loopback-network"></iframe>
+<div id="muat"><img src="icon-192.png" alt=""><div>Memuat SIAR...</div></div>
+<div id="gagal">
+  <img src="icon-192.png" alt="">
+  <div><b>SIAR belum bisa dimuat di dalam aplikasi.</b></div>
+  <small>Chrome atau jaringan Anda memblokir halaman SIAR di dalam aplikasi. Anda tetap bisa membuka SIAR langsung, atau izinkan "Akses jaringan lokal" untuk situs ini lalu coba lagi.</small>
+  <button class="utama" id="btnLangsung" type="button">Buka SIAR langsung</button>
+  <button class="kedua" type="button" onclick="location.reload()">Coba lagi</button>
+</div>
+
+<script src="firebase-config.js"></script>
+<script>
+(function () {
+  // ===== GANTI dengan alamat /exec aplikasi SIAR (sama seperti di lapor.html) =====
+  var EXEC_URL = 'https://script.google.com/macros/s/GANTI_DENGAN_ID_DEPLOYMENT/exec';
+  var m = /[?&]u=([^&#]+)/.exec(location.search);
+  try { if (m && /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(decodeURIComponent(m[1]))) EXEC_URL = decodeURIComponent(m[1]); } catch (e) {}
+
+  var $ = function (i) { return document.getElementById(i); };
+  var frame = $('siar'), anak = null, tunda = null, reg = null;
+  var menuAwal = (/#menu=([A-Za-z0-9]+)/.exec(location.hash) || [])[1] || '';
+  var terpasang = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+  frame.src = EXEC_URL;
+  // Bila dalam 3 detik SIAR di dalam bingkai tidak menyapa, anggap gagal dimuat (diblokir) dan tawarkan buka langsung
+  var tersambung = false;
+  setTimeout(function () { if (!tersambung && EXEC_URL.indexOf('GANTI_') === -1) $('gagal').classList.add('tampil'); }, 3000);
+  $('btnLangsung').onclick = function () { location.href = EXEC_URL; };
+  frame.addEventListener('load', function () { setTimeout(function () { $('muat').classList.add('hilang'); }, 400); });
+  setTimeout(function () { $('muat').classList.add('hilang'); }, 8000);
+
+  if ('serviceWorker' in navigator && navigator.serviceWorker) {
+    navigator.serviceWorker.register('sw.js').then(function (r) { reg = r; }).catch(function () {});
+    navigator.serviceWorker.addEventListener('message', function (ev) {
+      if (ev.data && ev.data.type === 'BUKA_MENU') kirimKeAnak({ type: 'SIAR_BUKA_MENU', menu: ev.data.menu });
+    });
+  }
+
+  function izin() { return ('Notification' in window) ? Notification.permission : 'tidak-didukung'; }
+  function status() { return { type: 'SIAR_SHELL', izin: izin(), bisaPasang: !!tunda, terpasang: terpasang, push: pushDukung() }; }
+
+  // ----- web push (Firebase Cloud Messaging) -----
+  var FB = window.SIAR_FIREBASE, VAPID = window.SIAR_VAPID_KEY, fbJanji = null;
+  function pushDukung() {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'tidak-didukung';
+    if (!FB || FB.apiKey === 'GANTI' || !VAPID || VAPID === 'GANTI') return 'belum-dikonfigurasi';
+    return 'siap';
+  }
+  function muatSkrip(src) { return new Promise(function (ok, gagal) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { gagal(new Error('Gagal memuat ' + src)); }; document.head.appendChild(s); }); }
+  function firebaseSiap() {
+    if (!fbJanji) fbJanji = muatSkrip('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js')
+      .then(function () { return muatSkrip('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js'); })
+      .then(function () {
+        if (!firebase.apps.length) firebase.initializeApp(FB);
+        var m = firebase.messaging();
+        // saat SIAR sedang terbuka: SIAR sendiri yang mengumumkan (Osi), cukup minta SIAR memeriksa sekarang
+        m.onMessage(function () { kirimKeAnak({ type: 'SIAR_PUSH_MASUK' }); });
+        return m;
+      });
+    return fbJanji;
+  }
+  function ambilToken(diam) {
+    var st = pushDukung();
+    if (st !== 'siap') { if (!diam) kirimKeAnak({ type: 'SIAR_PUSH_TOKEN', ok: false, pesan: st === 'tidak-didukung' ? 'Browser/HP ini belum mendukung notifikasi push. Di iPhone, pasang SIAR ke Layar Utama dulu (iOS 16.4+).' : 'Web push belum dikonfigurasi (firebase-config.js).' }); return; }
+    var izinkan = Notification.permission === 'granted' ? Promise.resolve('granted') : (diam ? Promise.resolve(Notification.permission) : Notification.requestPermission());
+    izinkan.then(function (p) {
+      kirimKeAnak(status());
+      if (p !== 'granted') { if (!diam) { kirimKeAnak({ type: 'SIAR_PUSH_TOKEN', ok: false, pesan: p === 'denied' ? 'Notifikasi diblokir. Buka setelan situs Chrome -> Notifikasi -> Izinkan.' : 'Izin notifikasi belum diberikan.' }); tawarIzin(); } return; }
+      return navigator.serviceWorker.ready.then(function (r) {
+        return firebaseSiap().then(function (m) { return m.getToken({ vapidKey: VAPID, serviceWorkerRegistration: r }); });
+      }).then(function (t) {
+        if (!t) throw new Error('Token kosong');
+        kirimKeAnak({ type: 'SIAR_PUSH_TOKEN', ok: true, token: t, diam: !!diam, perangkat: namaPerangkat() });
+      });
+    }).catch(function (e) { if (!diam) kirimKeAnak({ type: 'SIAR_PUSH_TOKEN', ok: false, pesan: 'Gagal mengaktifkan: ' + (e && e.message ? e.message : e) }); });
+  }
+  function namaPerangkat() {
+    var ua = navigator.userAgent, m = /Android [\d.]+; ([^;)]+)/.exec(ua);
+    return (m ? m[1].replace(/ Build.*$/, '') : /iPhone|iPad/.test(ua) ? 'iPhone/iPad' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : 'Perangkat') + (terpasang ? ' (aplikasi)' : ' (Chrome)');
+  }
+  function kirimKeAnak(p) { if (anak) try { anak.postMessage(p, '*'); } catch (e) {} }
+  // asal halaman SIAR di dalam bingkai: https://n-xxxx-0lu-script.googleusercontent.com (atau script.google.com)
+  function asalSah(o) { return /^https:\/\/(([a-z0-9-]+\.)*[a-z0-9-]*script\.googleusercontent\.com|script\.google\.com)$/.test(String(o || '')); }
+
+  window.addEventListener('message', function (ev) {
+    if (!asalSah(ev.origin) || !ev.data || !ev.data.type) return;
+    var d = ev.data;
+    if (d.type === 'SIAR_HALO') {
+      tersambung = true; $('gagal').classList.remove('tampil');
+      anak = ev.source; kirimKeAnak(status());
+      if (menuAwal) { kirimKeAnak({ type: 'SIAR_BUKA_MENU', menu: menuAwal }); menuAwal = ''; }
+      // HP yang sudah mengizinkan: perbarui token diam-diam (token bisa berganti; akun yang masuk bisa berbeda)
+      if (izin() === 'granted' && pushDukung() === 'siap') ambilToken(true);
+    } else if (d.type === 'SIAR_MINTA_IZIN') {
+      mintaIzin();
+    } else if (d.type === 'SIAR_PASANG') {
+      pasang();
+    } else if (d.type === 'SIAR_PUSH_AKTIFKAN') {
+      ambilToken(false);
+    } else if (d.type === 'SIAR_NOTIF') {
+      tampilNotif(d);
+    }
+  });
+
+  function mintaIzin() {
+    if (!('Notification' in window)) { tampilBar('Browser ini tidak mendukung notifikasi. Gunakan Chrome.', ''); return; }
+    if (Notification.permission === 'granted') { kirimKeAnak(status()); return; }
+    try {
+      Notification.requestPermission().then(function () { kirimKeAnak(status()); if (Notification.permission !== 'granted') tawarIzin(); });
+    } catch (e) { tawarIzin(); }
+  }
+  // cadangan: tombol di cangkang sendiri bila permintaan dari dalam SIAR tidak memunculkan dialog izin
+  function tawarIzin() {
+    if (!('Notification' in window) || Notification.permission === 'granted') return;
+    if (Notification.permission === 'denied') { tampilBar('Notifikasi diblokir. Buka ikon gembok di bilah alamat / Setelan situs &rarr; Notifikasi &rarr; Izinkan.', ''); return; }
+    tampilBar('Izinkan notifikasi agar Osi bisa memberi tahu kejadian baru.', '<button class="ya" id="btnIzin">Izinkan</button>');
+    $('btnIzin').onclick = function () { Notification.requestPermission().then(function () { tutupBar(); kirimKeAnak(status()); }); };
+  }
+  function tampilNotif(d) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    var opsi = { body: String(d.isi || ''), icon: 'icon-192.png', badge: 'badge-96.png', tag: String(d.tag || 'siar'), renotify: true,
+      vibrate: d.penting ? [300, 120, 300, 120, 300] : [200, 100, 200], requireInteraction: !!d.penting, data: { menu: d.menu || '' } };
+    var judul = 'Osi: ' + String(d.judul || 'SIAR');
+    if (reg && reg.showNotification) reg.showNotification(judul, opsi).catch(function () {});
+    else try { new Notification(judul, opsi); } catch (e) {}
+  }
+
+  // ----- pasang aplikasi -----
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault(); tunda = e; kirimKeAnak(status());
+    if (!terpasang && !localStorage.getItem('siarBarTutup')) {
+      tampilBar('Pasang SIAR di layar HP agar bisa dibuka seperti aplikasi dan menerima notifikasi.', '<button class="ya" id="btnPasang">Pasang</button>');
+      $('btnPasang').onclick = pasang;
+    }
+  });
+  window.addEventListener('appinstalled', function () { terpasang = true; tunda = null; tutupBar(); kirimKeAnak(status()); });
+  function pasang() {
+    if (tunda) { tunda.prompt(); tunda.userChoice.then(function () { tunda = null; kirimKeAnak(status()); }); return; }
+    var ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    tampilBar(ios ? 'Di iPhone: ketuk tombol Bagikan di Safari, lalu pilih <b>Tambah ke Layar Utama</b>.' : 'Buka menu &#8942; Chrome, lalu pilih <b>Instal aplikasi</b> / <b>Tambahkan ke layar utama</b>.', '');
+  }
+  if (!terpasang && /iphone|ipad|ipod/i.test(navigator.userAgent) && !localStorage.getItem('siarBarTutup')) {
+    tampilBar('Pasang SIAR: ketuk tombol Bagikan di Safari, lalu <b>Tambah ke Layar Utama</b>.', '');
+  }
+
+  function tampilBar(html, tombol) { $('barTeks').innerHTML = html; $('barTombol').innerHTML = tombol || ''; $('bar').classList.add('tampil'); }
+  window.tutupBar = function () { $('bar').classList.remove('tampil'); try { localStorage.setItem('siarBarTutup', '1'); } catch (e) {} };
+
+  if (EXEC_URL.indexOf('GANTI_') !== -1) {
+    $('muat').innerHTML = '<img src="icon-192.png" alt=""><div style="padding:0 24px;text-align:center">Aplikasi belum dikonfigurasi.<br>Isi EXEC_URL di app.html dengan alamat /exec SIAR.</div>';
+    $('muat').classList.remove('hilang');
+  }
+})();
+</script>
+</body>
+</html>
