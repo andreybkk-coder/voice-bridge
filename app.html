@@ -46,6 +46,7 @@
   <button class="kedua" type="button" onclick="location.reload()">Coba lagi</button>
 </div>
 
+<script src="firebase-config.js"></script>
 <script>
 (function () {
   // ===== GANTI dengan alamat /exec aplikasi SIAR (sama seperti di lapor.html) =====
@@ -74,9 +75,50 @@
   }
 
   function izin() { return ('Notification' in window) ? Notification.permission : 'tidak-didukung'; }
-  function status() { return { type: 'SIAR_SHELL', izin: izin(), bisaPasang: !!tunda, terpasang: terpasang }; }
+  function status() { return { type: 'SIAR_SHELL', izin: izin(), bisaPasang: !!tunda, terpasang: terpasang, push: pushDukung() }; }
+
+  // ----- web push (Firebase Cloud Messaging) -----
+  var FB = window.SIAR_FIREBASE, VAPID = window.SIAR_VAPID_KEY, fbJanji = null;
+  function pushDukung() {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'tidak-didukung';
+    if (!FB || FB.apiKey === 'GANTI' || !VAPID || VAPID === 'GANTI') return 'belum-dikonfigurasi';
+    return 'siap';
+  }
+  function muatSkrip(src) { return new Promise(function (ok, gagal) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { gagal(new Error('Gagal memuat ' + src)); }; document.head.appendChild(s); }); }
+  function firebaseSiap() {
+    if (!fbJanji) fbJanji = muatSkrip('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js')
+      .then(function () { return muatSkrip('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js'); })
+      .then(function () {
+        if (!firebase.apps.length) firebase.initializeApp(FB);
+        var m = firebase.messaging();
+        // saat SIAR sedang terbuka: SIAR sendiri yang mengumumkan (Osi), cukup minta SIAR memeriksa sekarang
+        m.onMessage(function () { kirimKeAnak({ type: 'SIAR_PUSH_MASUK' }); });
+        return m;
+      });
+    return fbJanji;
+  }
+  function ambilToken(diam) {
+    var st = pushDukung();
+    if (st !== 'siap') { if (!diam) kirimKeAnak({ type: 'SIAR_PUSH_TOKEN', ok: false, pesan: st === 'tidak-didukung' ? 'Browser/HP ini belum mendukung notifikasi push. Di iPhone, pasang SIAR ke Layar Utama dulu (iOS 16.4+).' : 'Web push belum dikonfigurasi (firebase-config.js).' }); return; }
+    var izinkan = Notification.permission === 'granted' ? Promise.resolve('granted') : (diam ? Promise.resolve(Notification.permission) : Notification.requestPermission());
+    izinkan.then(function (p) {
+      kirimKeAnak(status());
+      if (p !== 'granted') { if (!diam) { kirimKeAnak({ type: 'SIAR_PUSH_TOKEN', ok: false, pesan: p === 'denied' ? 'Notifikasi diblokir. Buka setelan situs Chrome -> Notifikasi -> Izinkan.' : 'Izin notifikasi belum diberikan.' }); tawarIzin(); } return; }
+      return navigator.serviceWorker.ready.then(function (r) {
+        return firebaseSiap().then(function (m) { return m.getToken({ vapidKey: VAPID, serviceWorkerRegistration: r }); });
+      }).then(function (t) {
+        if (!t) throw new Error('Token kosong');
+        kirimKeAnak({ type: 'SIAR_PUSH_TOKEN', ok: true, token: t, diam: !!diam, perangkat: namaPerangkat() });
+      });
+    }).catch(function (e) { if (!diam) kirimKeAnak({ type: 'SIAR_PUSH_TOKEN', ok: false, pesan: 'Gagal mengaktifkan: ' + (e && e.message ? e.message : e) }); });
+  }
+  function namaPerangkat() {
+    var ua = navigator.userAgent, m = /Android [\d.]+; ([^;)]+)/.exec(ua);
+    return (m ? m[1].replace(/ Build.*$/, '') : /iPhone|iPad/.test(ua) ? 'iPhone/iPad' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : 'Perangkat') + (terpasang ? ' (aplikasi)' : ' (Chrome)');
+  }
   function kirimKeAnak(p) { if (anak) try { anak.postMessage(p, '*'); } catch (e) {} }
-  function asalSah(o) { return /^https:\/\/([a-z0-9-]+\.)*(script\.googleusercontent\.com|script\.google\.com)$/.test(String(o || '')); }
+  // asal halaman SIAR di dalam bingkai: https://n-xxxx-0lu-script.googleusercontent.com (atau script.google.com)
+  function asalSah(o) { return /^https:\/\/(([a-z0-9-]+\.)*[a-z0-9-]*script\.googleusercontent\.com|script\.google\.com)$/.test(String(o || '')); }
 
   window.addEventListener('message', function (ev) {
     if (!asalSah(ev.origin) || !ev.data || !ev.data.type) return;
@@ -85,10 +127,14 @@
       tersambung = true; $('gagal').classList.remove('tampil');
       anak = ev.source; kirimKeAnak(status());
       if (menuAwal) { kirimKeAnak({ type: 'SIAR_BUKA_MENU', menu: menuAwal }); menuAwal = ''; }
+      // HP yang sudah mengizinkan: perbarui token diam-diam (token bisa berganti; akun yang masuk bisa berbeda)
+      if (izin() === 'granted' && pushDukung() === 'siap') ambilToken(true);
     } else if (d.type === 'SIAR_MINTA_IZIN') {
       mintaIzin();
     } else if (d.type === 'SIAR_PASANG') {
       pasang();
+    } else if (d.type === 'SIAR_PUSH_AKTIFKAN') {
+      ambilToken(false);
     } else if (d.type === 'SIAR_NOTIF') {
       tampilNotif(d);
     }
