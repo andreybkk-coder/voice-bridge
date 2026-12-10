@@ -170,7 +170,7 @@
 <script>
 (function () {
   'use strict';
-  var EXEC_URL = 'https://script.google.com/macros/s/AKfycbxvzrGcS048ExawTl0d29hql4FsC2zjakS-lGVSCjKGfbOoLJpMUmMscO5beeVpcfU/exec';
+  var EXEC_URL = 'https://script.google.com/macros/s/GANTI_DENGAN_ID_DEPLOYMENT/exec';
   var KUNCI = 'siarGapura';
   var $ = function (i) { return document.getElementById(i); };
   var INFO = null, TOKEN = '', KAPAL = null, JENIS = '', T0 = Date.now(), kirimJalan = false;
@@ -205,7 +205,7 @@
   }
   function rinciHtml() {
     var host = EXEC_URL.replace(/^https:\/\/script\.google\.com\/macros\/s\/(.{6}).*(.{6})\/exec$/, 'macros/s/$1…$2/exec');
-    return '<div class="sub mt-2" style="font-size:.72rem;word-break:break-word">Rincian teknis: ' + esc(RINCI.join(' | ') || '-') + '<br>Server: ' + esc(host) + '</div>';
+    return '<div class="sub mt-2" style="font-size:.72rem;word-break:break-word">Rincian teknis: ' + esc(RINCI.join(' | ') || '-') + '<br>Server: ' + esc(host) + '<br><a href="' + esc(EXEC_URL + '?action=gapuraInfo') + '" target="_blank" rel="noopener">Buka uji server</a> (harus tampil teks {"ok":true...}; bila muncul halaman login Google, akses deployment belum "Siapa saja")</div>';
   }
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function tampil(id) { ['muat', 'tutup', 'kenal', 'asing', 'daftar', 'lapor', 'sukses'].forEach(function (x) { $(x).classList.toggle('d-none', x !== id); }); window.scrollTo(0, 0); }
