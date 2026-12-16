@@ -28,7 +28,7 @@
 (function () {
   // Halaman ini hanya meneruskan ke halaman Vaksinasi yang dilayani server SIAR (Apps Script).
   // GANTI EXEC_URL dengan alamat /exec yang SAMA seperti di gapura.html.
-  var EXEC_URL = 'https://script.google.com/macros/s/GANTI_DENGAN_ID_DEPLOYMENT/exec';
+  var EXEC_URL = 'https://script.google.com/macros/s/AKfycbxvzrGcS048ExawTl0d29hql4FsC2zjakS-lGVSCjKGfbOoLJpMUmMscO5beeVpcfU/exec';
   var KUNCI = 'siarVaksinKlinik', t = '';
   if (/[?&]lupa=1\b/.test(location.search)) { try { localStorage.removeItem(KUNCI); } catch (e) {} }
   var m = /[?&]k=([a-f0-9]{64})\b/.exec(location.search);
