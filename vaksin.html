@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#062a3d">
+<meta name="description" content="Informasi vaksinasi internasional (yellow fever, meningitis haji/umrah, polio), tempat dan stok vaksin, serta asisten OSIV - BKK Kelas I Manado.">
+<title>Layanan Vaksinasi Internasional · BKK Kelas I Manado</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 4 54 12v18c0 15-9.5 25-22 30C19.5 55 10 45 10 30V12z' fill='%2314b8a6'/%3E%3Crect x='29' y='18' width='6' height='26' rx='3' fill='%23fff'/%3E%3Crect x='19' y='28' width='26' height='6' rx='3' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(140deg,#062a3d,#0b5563 55%,#0e7c75);font-family:'Segoe UI',system-ui,Arial,sans-serif;color:#fff;text-align:center}
+  .k{padding:24px}h1{font-size:1.4rem;margin:12px 0 4px}p{opacity:.9;margin:0 0 18px;font-size:.92rem}
+  a.b{display:inline-block;background:#fff;color:#062a3d;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:14px}
+  .s{font-size:.75rem;opacity:.8;margin-top:14px}
+  svg{animation:a 2s ease-in-out infinite}@keyframes a{50%{transform:translateY(-6px)}}
+</style>
+</head>
+<body>
+<div class="k">
+  <svg width="84" height="84" viewBox="0 0 64 64" role="img" aria-label="Logo layanan vaksinasi"><path d="M32 4 54 12v18c0 15-9.5 25-22 30C19.5 55 10 45 10 30V12z" fill="#14b8a6"/><rect x="29" y="18" width="6" height="26" rx="3" fill="#fff"/><rect x="19" y="28" width="26" height="6" rx="3" fill="#fff"/></svg>
+  <h1>Layanan Vaksinasi Internasional</h1>
+  <p>Membuka halaman…</p>
+  <a class="b" id="lanjut" href="#">Buka layanan vaksinasi</a>
+  <div class="s">Balai Kekarantinaan Kesehatan Kelas I Manado</div>
+</div>
+<script>
+(function () {
+  // Halaman ini hanya meneruskan ke halaman Vaksinasi yang dilayani server SIAR (Apps Script).
+  // GANTI EXEC_URL dengan alamat /exec yang SAMA seperti di gapura.html.
+  var EXEC_URL = 'https://script.google.com/macros/s/GANTI_DENGAN_ID_DEPLOYMENT/exec';
+  var KUNCI = 'siarVaksinKlinik', t = '';
+  if (/[?&]lupa=1\b/.test(location.search)) { try { localStorage.removeItem(KUNCI); } catch (e) {} }
+  var m = /[?&]k=([a-f0-9]{64})\b/.exec(location.search);
+  if (m) { t = m[1]; try { localStorage.setItem(KUNCI, t); } catch (e) {} }
+  else if (/[?&]klinik=1\b/.test(location.search)) { try { t = localStorage.getItem(KUNCI) || ''; } catch (e) { t = ''; } }
+  var tujuan = EXEC_URL + '?vaksin=1' + (t ? '&k=' + t : '') + (/#osiv/.test(location.hash) ? '#osiv' : '');
+  var el = document.getElementById('lanjut'); el.href = tujuan;
+  if (EXEC_URL.indexOf('GANTI_') !== -1) { el.textContent = 'Halaman belum dikonfigurasi (EXEC_URL)'; return; }
+  try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  location.replace(tujuan);
+})();
+</script>
+</body>
+</html>
