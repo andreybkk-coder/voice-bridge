@@ -50,7 +50,7 @@
 <script>
 (function () {
   // ===== GANTI dengan alamat /exec aplikasi SIAR (sama seperti di lapor.html) =====
-  var EXEC_URL = 'https://script.google.com/macros/s/AKfycbxvzrGcS048ExawTl0d29hql4FsC2zjakS-lGVSCjKGfbOoLJpMUmMscO5beeVpcfU/exec';
+  var EXEC_URL = 'https://script.google.com/macros/s/GANTI_DENGAN_ID_DEPLOYMENT/exec';
   var m = /[?&]u=([^&#]+)/.exec(location.search);
   try { if (m && /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(decodeURIComponent(m[1]))) EXEC_URL = decodeURIComponent(m[1]); } catch (e) {}
 
@@ -58,6 +58,9 @@
   var frame = $('siar'), anak = null, tunda = null, reg = null;
   var menuAwal = (/#menu=([A-Za-z0-9]+)/.exec(location.hash) || [])[1] || '';
   var terpasang = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  // dibuka dari menu SIAR "Pasang aplikasi SIAR di HP" (app.html#pasang): selalu tawarkan pemasangan
+  var mintaPasang = /(^|[#&])pasang\b/.test(location.hash);
+  if (mintaPasang) { try { localStorage.removeItem('siarBarTutup'); } catch (e) {} }
 
   frame.src = EXEC_URL;
   // Bila dalam 3 detik SIAR di dalam bingkai tidak menyapa, anggap gagal dimuat (diblokir) dan tawarkan buka langsung
@@ -179,6 +182,10 @@
   }
   if (!terpasang && /iphone|ipad|ipod/i.test(navigator.userAgent) && !localStorage.getItem('siarBarTutup')) {
     tampilBar('Pasang SIAR: ketuk tombol Bagikan di Safari, lalu <b>Tambah ke Layar Utama</b>.', '');
+  }
+  // Android tanpa jendela instal otomatis: beri petunjuk manual
+  if (mintaPasang && !terpasang && !/iphone|ipad|ipod/i.test(navigator.userAgent)) {
+    setTimeout(function () { if (!tunda && !terpasang) tampilBar('Pasang SIAR: buka menu &#8942; Chrome, lalu pilih <b>Instal aplikasi</b> / <b>Tambahkan ke layar utama</b>.', ''); }, 4000);
   }
 
   function tampilBar(html, tombol) { $('barTeks').innerHTML = html; $('barTombol').innerHTML = tombol || ''; $('bar').classList.add('tampil'); }
