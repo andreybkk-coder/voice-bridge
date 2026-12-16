@@ -13,7 +13,9 @@
 <meta property="og:title" content="Layanan Vaksinasi Internasional · BKK Kelas I Manado">
 <meta property="og:description" content="Vaksin haji, umrah, pelaut & perjalanan luar negeri: cek syarat, lihat tempat & stok, ajukan jadwal, atau tanya OSIV.">
 <meta property="og:url" content="https://andreybkk-coder.github.io/voice-bridge/vaksin.html">
-<meta property="og:image" content="https://andreybkk-coder.github.io/voice-bridge/vaksin-og.png">
+<meta property="og:image" content="https://andreybkk-coder.github.io/voice-bridge/vaksin-og.jpg">
+<meta property="og:image:secure_url" content="https://andreybkk-coder.github.io/voice-bridge/vaksin-og.jpg">
+<meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Layanan Vaksinasi Internasional BKK Kelas I Manado: yellow fever, meningitis, Tanya OSIV">
@@ -50,7 +52,8 @@
   var EXEC_URL = 'https://script.google.com/macros/s/AKfycbxvzrGcS048ExawTl0d29hql4FsC2zjakS-lGVSCjKGfbOoLJpMUmMscO5beeVpcfU/exec';
   var KUNCI = 'siarVaksinKlinik', q = new URLSearchParams(location.search), t = '';
   if (q.get('lupa') === '1') { try { localStorage.removeItem(KUNCI); } catch (e) {} }
-  var m = /^[a-f0-9]{64}$/.exec(q.get('k') || '');
+  var hk = /(?:^#|&)k=([a-f0-9]{64})(?:&|$)/.exec(location.hash || '');   // token di #k= tidak ikut terkirim ke server mana pun
+  var m = /^[a-f0-9]{64}$/.exec(q.get('k') || (hk ? hk[1] : ''));
   if (m) { t = m[0]; try { localStorage.setItem(KUNCI, t); } catch (e) {} }
   else if (q.get('klinik') === '1') { try { t = localStorage.getItem(KUNCI) || ''; } catch (e) { t = ''; } }
 
