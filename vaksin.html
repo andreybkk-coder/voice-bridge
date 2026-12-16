@@ -2,43 +2,80 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#062a3d">
-<meta name="description" content="Informasi vaksinasi internasional (yellow fever, meningitis haji/umrah, polio), tempat dan stok vaksin, serta asisten OSIV - BKK Kelas I Manado.">
 <title>Layanan Vaksinasi Internasional · BKK Kelas I Manado</title>
+<meta name="description" content="Cek vaksin untuk haji, umrah, pelaut, dan perjalanan luar negeri (yellow fever, meningitis, polio), lihat tempat & stok vaksin, ajukan jadwal, atau tanya asisten OSIV. Layanan resmi BKK Kelas I Manado.">
+<!-- Kartu pratinjau saat tautan dibagikan di Facebook, Instagram (DM), WhatsApp, Telegram -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BKK Kelas I Manado">
+<meta property="og:locale" content="id_ID">
+<meta property="og:title" content="Layanan Vaksinasi Internasional · BKK Kelas I Manado">
+<meta property="og:description" content="Vaksin haji, umrah, pelaut & perjalanan luar negeri: cek syarat, lihat tempat & stok, ajukan jadwal, atau tanya OSIV.">
+<meta property="og:url" content="https://andreybkk-coder.github.io/voice-bridge/vaksin.html">
+<meta property="og:image" content="https://andreybkk-coder.github.io/voice-bridge/vaksin-og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Layanan Vaksinasi Internasional BKK Kelas I Manado: yellow fever, meningitis, Tanya OSIV">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://andreybkk-coder.github.io/voice-bridge/vaksin.html">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 4 54 12v18c0 15-9.5 25-22 30C19.5 55 10 45 10 30V12z' fill='%2314b8a6'/%3E%3Crect x='29' y='18' width='6' height='26' rx='3' fill='%23fff'/%3E%3Crect x='19' y='28' width='26' height='6' rx='3' fill='%23fff'/%3E%3C/svg%3E">
 <style>
-  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(140deg,#062a3d,#0b5563 55%,#0e7c75);font-family:'Segoe UI',system-ui,Arial,sans-serif;color:#fff;text-align:center}
-  .k{padding:24px}h1{font-size:1.4rem;margin:12px 0 4px}p{opacity:.9;margin:0 0 18px;font-size:.92rem}
-  a.b{display:inline-block;background:#fff;color:#062a3d;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:14px}
-  .s{font-size:.75rem;opacity:.8;margin-top:14px}
-  svg{animation:a 2s ease-in-out infinite}@keyframes a{50%{transform:translateY(-6px)}}
+  html,body{margin:0;height:100%;background:#062a3d}
+  #bingkai{position:fixed;inset:0;width:100%;height:100%;border:0;background:#f4f8fb}
+  #muat{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;background:linear-gradient(140deg,#062a3d,#0b5563 55%,#0e7c75);font-family:'Segoe UI',system-ui,Arial,sans-serif;color:#fff;text-align:center;transition:opacity .4s;z-index:2;padding:24px}
+  #muat.hilang{opacity:0;pointer-events:none}
+  #muat h1{font-size:1.3rem;margin:14px 0 4px}#muat p{opacity:.85;margin:0;font-size:.9rem}
+  #muat svg{animation:a 1.8s ease-in-out infinite}@keyframes a{50%{transform:translateY(-6px)}}
+  #cadangan{display:none;margin-top:18px}#cadangan a{display:inline-block;background:#fff;color:#062a3d;font-weight:700;text-decoration:none;padding:11px 20px;border-radius:12px}
+  .titik span{display:inline-block;width:8px;height:8px;border-radius:50%;background:#5eead4;margin:14px 3px 0;animation:b 1s infinite}.titik span:nth-child(2){animation-delay:.15s}.titik span:nth-child(3){animation-delay:.3s}
+  @keyframes b{40%{transform:translateY(-6px)}}
+  @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
 <body>
-<div class="k">
-  <svg width="84" height="84" viewBox="0 0 64 64" role="img" aria-label="Logo layanan vaksinasi"><path d="M32 4 54 12v18c0 15-9.5 25-22 30C19.5 55 10 45 10 30V12z" fill="#14b8a6"/><rect x="29" y="18" width="6" height="26" rx="3" fill="#fff"/><rect x="19" y="28" width="26" height="6" rx="3" fill="#fff"/></svg>
+<div id="muat" role="status">
+  <svg width="78" height="78" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 4 54 12v18c0 15-9.5 25-22 30C19.5 55 10 45 10 30V12z" fill="#14b8a6"/><rect x="29" y="18" width="6" height="26" rx="3" fill="#fff"/><rect x="19" y="28" width="26" height="6" rx="3" fill="#fff"/></svg>
   <h1>Layanan Vaksinasi Internasional</h1>
-  <p>Membuka halaman…</p>
-  <a class="b" id="lanjut" href="#">Buka layanan vaksinasi</a>
-  <div class="s">Balai Kekarantinaan Kesehatan Kelas I Manado</div>
+  <p>Balai Kekarantinaan Kesehatan Kelas I Manado</p>
+  <div class="titik" aria-hidden="true"><span></span><span></span><span></span></div>
+  <div id="cadangan"><p style="margin-bottom:10px">Halaman lambat terbuka?</p><a id="langsung" href="#" target="_top">Buka langsung</a></div>
 </div>
+<iframe id="bingkai" title="Layanan Vaksinasi Internasional" allow="clipboard-write; geolocation"></iframe>
 <script>
 (function () {
-  // Halaman ini hanya meneruskan ke halaman Vaksinasi yang dilayani server SIAR (Apps Script).
+  // Halaman depan resmi: menampilkan halaman Vaksinasi (server SIAR/Apps Script) di dalam bingkai,
+  // sehingga alamat tetap rapi dan pita peringatan Apps Script tidak tampil.
   // GANTI EXEC_URL dengan alamat /exec yang SAMA seperti di gapura.html.
   var EXEC_URL = 'https://script.google.com/macros/s/AKfycbxvzrGcS048ExawTl0d29hql4FsC2zjakS-lGVSCjKGfbOoLJpMUmMscO5beeVpcfU/exec';
-  var KUNCI = 'siarVaksinKlinik', t = '';
-  if (/[?&]lupa=1\b/.test(location.search)) { try { localStorage.removeItem(KUNCI); } catch (e) {} }
-  var m = /[?&]k=([a-f0-9]{64})\b/.exec(location.search);
-  if (m) { t = m[1]; try { localStorage.setItem(KUNCI, t); } catch (e) {} }
-  else if (/[?&]klinik=1\b/.test(location.search)) { try { t = localStorage.getItem(KUNCI) || ''; } catch (e) { t = ''; } }
-  var tujuan = EXEC_URL + '?vaksin=1' + (t ? '&k=' + t : '') + (/#osiv/.test(location.hash) ? '#osiv' : '');
-  var el = document.getElementById('lanjut'); el.href = tujuan;
-  if (EXEC_URL.indexOf('GANTI_') !== -1) { el.textContent = 'Halaman belum dikonfigurasi (EXEC_URL)'; return; }
-  try { history.replaceState(null, '', location.pathname); } catch (e) {}
-  location.replace(tujuan);
+  var KUNCI = 'siarVaksinKlinik', q = new URLSearchParams(location.search), t = '';
+  if (q.get('lupa') === '1') { try { localStorage.removeItem(KUNCI); } catch (e) {} }
+  var m = /^[a-f0-9]{64}$/.exec(q.get('k') || '');
+  if (m) { t = m[0]; try { localStorage.setItem(KUNCI, t); } catch (e) {} }
+  else if (q.get('klinik') === '1') { try { t = localStorage.getItem(KUNCI) || ''; } catch (e) { t = ''; } }
+
+  // Sumber kunjungan (untuk statistik SIAR, tanpa data pribadi)
+  var src = (q.get('src') || '').toLowerCase();
+  if (!/^[a-z0-9-]{2,30}$/.test(src)) {
+    var ref = document.referrer || '';
+    src = q.has('igsh') || q.has('igshid') || /instagram/.test(ref) ? 'instagram'
+      : q.has('fbclid') || /facebook|fb\.|messenger/.test(ref) ? 'facebook'
+      : /whatsapp|wa\.me/.test(ref) ? 'whatsapp' : /t\.me|telegram/.test(ref) ? 'telegram' : 'langsung';
+  }
+  // Teruskan tautan langsung: untuk, buka, v (vaksin), q (pertanyaan OSIV)
+  var lanjut = new URLSearchParams({ vaksin: '1' });
+  if (t) lanjut.set('k', t); else lanjut.set('src', src);
+  ['untuk', 'buka', 'v', 'q'].forEach(function (n) { var v = q.get(n); if (v) lanjut.set(n, v.slice(0, 200)); });
+  if (/osiv/.test(location.hash) && !q.get('buka')) lanjut.set('buka', 'osiv');
+  var tujuan = EXEC_URL + '?' + lanjut.toString();
+
+  var bingkai = document.getElementById('bingkai'), muat = document.getElementById('muat');
+  document.getElementById('langsung').href = tujuan;
+  if (EXEC_URL.indexOf('GANTI_') !== -1) { muat.querySelector('p').textContent = 'Halaman belum dikonfigurasi (EXEC_URL).'; return; }
+  if (t) { try { history.replaceState(null, '', location.pathname + '?klinik=1'); } catch (e) {} }   // sembunyikan token dari bilah alamat
+  bingkai.addEventListener('load', function () { setTimeout(function () { muat.classList.add('hilang'); }, 250); });
+  setTimeout(function () { document.getElementById('cadangan').style.display = 'block'; }, 12000);
+  bingkai.src = tujuan;
 })();
 </script>
 </body>
