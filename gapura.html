@@ -34,16 +34,18 @@
 </div>
 <script>
 (function () {
-  // Halaman ini hanya meneruskan ke GAPURA yang dilayani server SIAR (Apps Script), sambil mengingat tautan pribadi agen di HP ini.
+  // Tautan GAPURA lama (github.io/.../gapura.html?a=...) kini diteruskan ke halaman agen SIAR Baru.
+  // Isi SIAR_BARU dengan alamat situs Firebase/domain SIAR Baru. Kosongkan bila ingin kembali ke GAPURA lama (Apps Script).
+  var SIAR_BARU = 'https://siar-bkkmanado.web.app';
   var EXEC_URL = 'https://script.google.com/macros/s/AKfycbxvzrGcS048ExawTl0d29hql4FsC2zjakS-lGVSCjKGfbOoLJpMUmMscO5beeVpcfU/exec';
   var KUNCI = 'siarGapura', t = '';
   if (/[?&]lupa=1\b/.test(location.search)) { try { localStorage.removeItem(KUNCI); } catch (e) {} }
   var m = /[?&]a=([a-f0-9]{64})\b/.exec(location.search);
   if (m) { t = m[1]; try { localStorage.setItem(KUNCI, t); } catch (e) {} }
   else if (!/[?&]lupa=1\b/.test(location.search)) { try { t = localStorage.getItem(KUNCI) || ''; } catch (e) { t = ''; } }
-  var tujuan = EXEC_URL + '?gapura=1' + (t ? '&a=' + t : '');
+  var tujuan = SIAR_BARU ? SIAR_BARU.replace(/\/+$/, '') + '/agen.html' + (t ? '#a=' + t : '') : EXEC_URL + '?gapura=1' + (t ? '&a=' + t : '');
   var el = document.getElementById('lanjut'); el.href = tujuan;
-  if (EXEC_URL.indexOf('GANTI_') !== -1) { el.textContent = 'Halaman belum dikonfigurasi (EXEC_URL)'; return; }
+  if (!SIAR_BARU && EXEC_URL.indexOf('GANTI_') !== -1) { el.textContent = 'Halaman belum dikonfigurasi'; return; }
   try { history.replaceState(null, '', location.pathname); } catch (e) {}
   location.replace(tujuan);
 })();
